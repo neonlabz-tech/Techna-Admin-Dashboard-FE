@@ -22,6 +22,13 @@ function formatDate(dateStr: string) {
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 }
 
+function formatTime(dateStr?: string) {
+  if (!dateStr) return '—';
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return '—';
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
 function getInitials(name: string) {
   return name
     .split(' ')
@@ -74,7 +81,8 @@ export default function StudentAttendancePage() {
   const totalClasses = records.length;
   const attendancePct = totalClasses > 0 ? Math.round((totalPresent / totalClasses) * 100) : 0;
 
-  const studentName = studentId;
+  const studentName = records[0]?.studentName || studentId;
+  const displayStudentId = records[0]?.studentId || studentId;
 
   if (loading) return (
     <div className="p-3 pb-20 sm:p-6 sm:pb-6">
@@ -114,7 +122,7 @@ export default function StudentAttendancePage() {
           </div>
           <div>
             <h1 className="text-xl font-bold text-gray-800">{studentName}</h1>
-            <p className="text-xs text-gray-500">{studentId}</p>
+            <p className="text-xs text-gray-500">{displayStudentId}</p>
           </div>
         </div>
       </div>
@@ -211,7 +219,11 @@ export default function StudentAttendancePage() {
                     {formatDate(record.sessionDate ?? record.date)}
                   </td>
                   <td className="px-4 py-3 text-xs text-gray-700">{record.moduleName}</td>
-                  <td className="px-4 py-3 text-xs text-gray-500">—</td>
+                  <td className="px-4 py-3 text-xs text-gray-500">
+                    {record.classStartTime && record.classEndTime
+                      ? `${record.classStartTime} - ${record.classEndTime}`
+                      : formatTime(record.markedAt)}
+                  </td>
                   <td className="px-4 py-3 text-center">
                     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
                       record.status === 'present'

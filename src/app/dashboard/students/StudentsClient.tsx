@@ -684,6 +684,7 @@ export default function StudentsPage() {
                     O/L Index Number
                   </label>
                   <input
+                    placeholder="e.g. 12345678"
                     value={form.olIndexNumber || ''}
                     onChange={(e) =>
                       handleChange('olIndexNumber', e.target.value)
@@ -697,6 +698,7 @@ export default function StudentsPage() {
                     Name Used
                   </label>
                   <input
+                    placeholder="Name as on O/L certificate"
                     value={form.olNameUsed || ''}
                     onChange={(e) => handleChange('olNameUsed', e.target.value)}
                     className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-base focus:outline-none focus:ring-2 focus:ring-indigo-500"

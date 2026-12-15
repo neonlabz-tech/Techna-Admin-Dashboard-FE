@@ -12,6 +12,7 @@ import {
   Download,
   Calendar,
   Search,
+  X,
 } from 'lucide-react';
 // jsPDF is no longer statically imported here — it's dynamically
 // imported inside downloadTimetable() so it only loads when the
@@ -58,6 +59,10 @@ export default function ExamsPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editExam, setEditExam] = useState<Exam | null>(null);
   const [form, setForm] = useState<Omit<Exam, 'id'>>(emptyExam);
+  const [selectedModules, setSelectedModules] = useState<
+    { moduleId: string; moduleName: string }[]
+  >([{ moduleId: '', moduleName: '' }]);
+  const [selectedBatches, setSelectedBatches] = useState<string[]>(['']);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -122,12 +127,16 @@ export default function ExamsPage() {
 
   const openAdd = () => {
     setForm(emptyExam);
+    setSelectedModules([{ moduleId: '', moduleName: '' }]);
+    setSelectedBatches([BATCHES[0] || '']);
     setEditExam(null);
     setModalOpen(true);
   };
 
   const openEdit = (e: Exam) => {
     setForm({ ...e });
+    setSelectedModules([{ moduleId: e.moduleId || '', moduleName: e.moduleName || '' }]);
+    setSelectedBatches([e.batch || '']);
     setEditExam(e);
     setModalOpen(true);
   };
@@ -135,16 +144,38 @@ export default function ExamsPage() {
   const handleSubmit = async (evt: React.FormEvent) => {
     evt.preventDefault();
 
-    try {
-      const mod = modules.find(
-        (m: any) => (m.id || m._id) === form.moduleId
-      );
+    const validModules = selectedModules
+      .map((a) => {
+        const mod = modules.find((m: any) => (m.id || m._id) === a.moduleId);
+        return {
+          moduleId: a.moduleId,
+          moduleName: mod?.name || mod?.moduleName || a.moduleName,
+        };
+      })
+      .filter((m) => Boolean(m.moduleId))
+      .filter((m, idx, arr) => arr.findIndex((x) => x.moduleId === m.moduleId) === idx);
 
-      const payload = {
+    const validBatches = selectedBatches
+      .map((b) => b.trim())
+      .filter(Boolean)
+      .filter((b, idx, arr) => arr.indexOf(b) === idx);
+
+    if (validModules.length === 0 || validBatches.length === 0) {
+      toast.error('Please select at least one Module and Batch');
+      return;
+    }
+
+    const combinations = validModules.flatMap((m) =>
+      validBatches.map((batch) => ({
+        moduleId: m.moduleId,
+        moduleName: m.moduleName,
+        batch,
+      }))
+    );
+
+    try {
+      const basePayload = {
         title: form.title.trim(),
-        moduleId: form.moduleId,
-        moduleName: mod?.name || mod?.moduleName || form.moduleName,
-        batch: form.batch,
         date: form.date,
         startTime: form.startTime,
         endTime: form.endTime,
@@ -156,11 +187,40 @@ export default function ExamsPage() {
       };
 
       if (editExam) {
-        await examApi.update(editExam.id, payload);
-        toast.success('Exam updated!');
+        const [first, ...extra] = combinations;
+        await examApi.update(editExam.id, {
+          ...basePayload,
+          moduleId: first.moduleId,
+          moduleName: first.moduleName,
+          batch: first.batch,
+        });
+        for (const item of extra) {
+          await examApi.create({
+            ...basePayload,
+            moduleId: item.moduleId,
+            moduleName: item.moduleName,
+            batch: item.batch,
+          });
+        }
+        toast.success(
+          extra.length > 0
+            ? `Exam updated and ${extra.length} additional exam(s) published!`
+            : 'Exam updated!'
+        );
       } else {
-        await examApi.create(payload);
-        toast.success('Exam published!');
+        for (const item of combinations) {
+          await examApi.create({
+            ...basePayload,
+            moduleId: item.moduleId,
+            moduleName: item.moduleName,
+            batch: item.batch,
+          });
+        }
+        toast.success(
+          combinations.length > 1
+            ? `${combinations.length} exams published!`
+            : 'Exam published!'
+        );
       }
 
       setModalOpen(false);
@@ -469,86 +529,121 @@ pdf.text(
             <input
               type="text"
               required
+              placeholder="e.g. Techna Practice Exam - 01"
               value={form.title}
               onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
               className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
             />
           </div>
 
-          <div>
+          <div className="space-y-2">
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Module
             </label>
-            <CompactSelect
-              value={form.moduleId}
-              onChange={(value) => {
-                const selectedModule = modules.find(
-                  (m: any) => (m.id || m._id) === value,
-                );
-
-                setForm((f) => ({
-                  ...f,
-                  moduleId: value,
-                  moduleName:
-                    selectedModule?.name || selectedModule?.moduleName || '',
-                }));
-              }}
-              options={[
-                { value: '', label: 'Select module...' },
-                ...modules.map((m: any) => ({
-                  value: m.id || m._id,
-                  label: m.name || m.moduleName,
-                })),
-              ]}
-            />
-            <select
-              required
-              value={form.moduleId}
-              onChange={(e) => {
-                const selectedModule = modules.find(
-                  (m: any) => (m.id || m._id) === e.target.value
-                );
-
-                setForm((f) => ({
-                  ...f,
-                  moduleId: e.target.value,
-                  moduleName:
-                    selectedModule?.name || selectedModule?.moduleName || '',
-                }));
-              }}
-              className="hidden"
-            >
-              <option value="">Select module...</option>
-
-              {modules.map((m: any) => (
-                <option key={m.id || m._id} value={m.id || m._id}>
-                  {m.name || m.moduleName}
-                </option>
-              ))}
-            </select>
+            {selectedModules.map((modRow, idx) => (
+              <div key={idx} className="flex items-center gap-1.5">
+                <div className="flex-1 min-w-0">
+                  <CompactSelect
+                    value={modRow.moduleId}
+                    onChange={(value) => {
+                      const selectedModule = modules.find(
+                        (m: any) => (m.id || m._id) === value,
+                      );
+                      setSelectedModules((prev) =>
+                        prev.map((row, i) =>
+                          i === idx
+                            ? {
+                                moduleId: value,
+                                moduleName:
+                                  selectedModule?.name || selectedModule?.moduleName || '',
+                              }
+                            : row
+                        )
+                      );
+                    }}
+                    options={[
+                      { value: '', label: 'Select module...' },
+                      ...modules.map((m: any) => ({
+                        value: m.id || m._id,
+                        label: m.name || m.moduleName,
+                      })),
+                    ]}
+                  />
+                </div>
+                {idx === selectedModules.length - 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedModules((prev) => [...prev, { moduleId: '', moduleName: '' }])
+                    }
+                    title="Add another module"
+                    className="h-[38px] w-[38px] flex-shrink-0 flex items-center justify-center rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition-colors"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                )}
+                {selectedModules.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedModules((prev) => prev.filter((_, i) => i !== idx))
+                    }
+                    title="Remove module"
+                    className="h-[38px] w-[38px] flex-shrink-0 flex items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-500 hover:bg-red-100 transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            ))}
           </div>
 
-          <div>
+          <div className="space-y-2">
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Batch
             </label>
-            <CompactSelect
-              value={form.batch}
-              onChange={(value) => setForm((f) => ({ ...f, batch: value }))}
-              options={BATCHES.map((batch) => ({ value: batch, label: batch }))}
-            />
-            <select
-              value={form.batch}
-              onChange={(e) => setForm((f) => ({ ...f, batch: e.target.value }))}
-              className="hidden"
-            >
-              {BATCHES.map((b) => (
-                <option key={b}>{b}</option>
-              ))}
-              {form.batch && !BATCHES.includes(form.batch) && (
-                <option value={form.batch}>{form.batch}</option>
-              )}
-            </select>
+            {selectedBatches.map((batchVal, idx) => (
+              <div key={idx} className="flex items-center gap-1.5">
+                <div className="flex-1 min-w-0">
+                  <CompactSelect
+                    value={batchVal}
+                    onChange={(value) =>
+                      setSelectedBatches((prev) =>
+                        prev.map((b, i) => (i === idx ? value : b))
+                      )
+                    }
+                    options={[
+                      { value: '', label: 'Select batch...' },
+                      ...BATCHES.map((batch) => ({ value: batch, label: batch })),
+                    ]}
+                  />
+                </div>
+                {idx === selectedBatches.length - 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedBatches((prev) => [...prev, BATCHES[0] || ''])
+                    }
+                    title="Add another batch"
+                    className="h-[38px] w-[38px] flex-shrink-0 flex items-center justify-center rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition-colors"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                )}
+                {selectedBatches.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedBatches((prev) => prev.filter((_, i) => i !== idx))
+                    }
+                    title="Remove batch"
+                    className="h-[38px] w-[38px] flex-shrink-0 flex items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-500 hover:bg-red-100 transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            ))}
           </div>
 
           <div>
@@ -575,6 +670,7 @@ pdf.text(
             <input
               type="text"
               required
+              placeholder="e.g. Hall 01"
               value={form.venue}
               onChange={(e) => setForm((f) => ({ ...f, venue: e.target.value }))}
               className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
@@ -610,6 +706,7 @@ pdf.text(
               Description optional
             </label>
             <textarea
+              placeholder="Optional instructions or notes for students..."
               value={form.description}
               onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
               rows={2}

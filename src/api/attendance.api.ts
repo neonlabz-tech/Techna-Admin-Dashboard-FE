@@ -55,12 +55,36 @@ export const attendanceApi = {
     return toArray(res);
   },
 
+  async getSessions(params?: { date?: string; moduleId?: string }) {
+    const res = await api.get('/attendance/sessions', { params });
+    return toArray(res);
+  },
+
+  async startSession(payload: {
+    moduleId: string;
+    moduleName?: string;
+    batch?: string;
+    sessionDate?: string;
+    startTime: string;
+    endTime: string;
+  }) {
+    const res = await api.post('/attendance/sessions', payload);
+    return unwrap(res);
+  },
+
+  async closeSession(sessionId: string) {
+    const res = await api.post(`/attendance/sessions/${sessionId}/close`);
+    return unwrap(res);
+  },
+
   async markAttendance(payload: {
     studentId: string;
     moduleId: string;
     moduleName: string;
     date: string;
     status: 'present' | 'absent';
+    classStartTime?: string;
+    classEndTime?: string;
   }) {
     const isoDate = payload.date.includes('T')
       ? payload.date
@@ -74,6 +98,8 @@ export const attendanceApi = {
         date: isoDate,
         status: payload.status,
         markedAt: new Date().toISOString(),
+        ...(payload.classStartTime ? { classStartTime: payload.classStartTime } : {}),
+        ...(payload.classEndTime ? { classEndTime: payload.classEndTime } : {}),
       });
 
       return unwrap(res);

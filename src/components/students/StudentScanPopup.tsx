@@ -22,6 +22,13 @@ import toast from "react-hot-toast";
 
 interface Props {
   student: Student;
+  activeSession?: {
+    _id?: string;
+    moduleId: string;
+    moduleName: string;
+    startTime: string;
+    endTime: string;
+  } | null;
   onClose: () => void;
   onPaymentAdd: (p: Omit<PaymentRecord, "id">) => void;
   onPaymentUpdate: (paymentId: string, data: Partial<PaymentRecord>) => void;
@@ -50,6 +57,7 @@ const emptyForm: PayForm = {
 
 export default function StudentScanPopup({
   student,
+  activeSession,
   onClose,
   onPaymentAdd,
   onPaymentUpdate,
@@ -57,6 +65,15 @@ export default function StudentScanPopup({
 }: Props) {
   const { modules } = useDataStore();
   const today = new Date().toISOString().split("T")[0];
+  const [todaySessions, setTodaySessions] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (activeSession) return;
+    attendanceApi
+      .getSessions({ date: today })
+      .then((list) => setTodaySessions(Array.isArray(list) ? list : []))
+      .catch(() => {});
+  }, [activeSession, today]);
 
   const normalizeForMatch = (value: string = "") =>
   value
@@ -349,6 +366,11 @@ const handlePaySubmit = async (e: React.FormEvent) => {
               <Calendar className="w-4 h-4 text-indigo-500" />
               <h3 className="font-semibold text-gray-800">
                 Attendance — Today ({today})
+                {activeSession && (
+                  <span className="ml-2 text-xs font-medium text-indigo-600">
+                    • {activeSession.moduleName} ({activeSession.startTime} - {activeSession.endTime})
+                  </span>
+                )}
               </h3>
             </div>
             {studentModules.length === 0 ? (
@@ -359,6 +381,9 @@ const handlePaySubmit = async (e: React.FormEvent) => {
               <div className="space-y-2">
                 {studentModules.map((m) => {
                   const status = getAttStatus(m.id);
+                  const sessionForModule =
+                    (activeSession && activeSession.moduleId === m.id ? activeSession : null) ||
+                    todaySessions.find((s: any) => s.moduleId === m.id);
                   return (
                     <div
                       key={m.id}
@@ -368,7 +393,11 @@ const handlePaySubmit = async (e: React.FormEvent) => {
                         <p className="text-sm font-medium text-gray-800">
                           {m.name}
                         </p>
-                        {/* <p className="text-xs text-gray-400">{m.teacherName}</p> */}
+                        {sessionForModule && (
+                          <p className="text-xs text-indigo-500 font-medium">
+                            Class Time: {sessionForModule.startTime} - {sessionForModule.endTime}
+                          </p>
+                        )}
                       </div>
                       <div className="flex gap-2">
                         <button
@@ -376,9 +405,23 @@ const handlePaySubmit = async (e: React.FormEvent) => {
                             onAttendanceUpdate(m.id, today, "present");
                             setLocalAttendance(prev => [
                               ...prev.filter((a: any) => !(a.moduleId === m.id && String(a.date).startsWith(today))),
-                              { moduleId: m.id, date: today, status: 'present' },
+                              {
+                                moduleId: m.id,
+                                date: today,
+                                status: 'present',
+                                classStartTime: sessionForModule?.startTime,
+                                classEndTime: sessionForModule?.endTime,
+                              },
                             ]);
-                            attendanceApi.markAttendance({ studentId: student.studentId, moduleId: m.id, moduleName: m.name, date: today, status: 'present' }).catch(() => {});
+                            attendanceApi.markAttendance({
+                              studentId: student.studentId,
+                              moduleId: m.id,
+                              moduleName: m.name,
+                              date: today,
+                              status: 'present',
+                              classStartTime: sessionForModule?.startTime,
+                              classEndTime: sessionForModule?.endTime,
+                            }).catch(() => {});
                             toast.success(`${m.name}: Present`);
                           }}
                           className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-medium transition-colors ${status === "present" ? "bg-emerald-500 text-white" : "bg-gray-100 text-gray-500 hover:bg-emerald-100 hover:text-emerald-700"}`}
@@ -390,9 +433,23 @@ const handlePaySubmit = async (e: React.FormEvent) => {
                             onAttendanceUpdate(m.id, today, "absent");
                             setLocalAttendance(prev => [
                               ...prev.filter((a: any) => !(a.moduleId === m.id && String(a.date).startsWith(today))),
-                              { moduleId: m.id, date: today, status: 'absent' },
+                              {
+                                moduleId: m.id,
+                                date: today,
+                                status: 'absent',
+                                classStartTime: sessionForModule?.startTime,
+                                classEndTime: sessionForModule?.endTime,
+                              },
                             ]);
-                            attendanceApi.markAttendance({ studentId: student.studentId, moduleId: m.id, moduleName: m.name, date: today, status: 'absent' }).catch(() => {});
+                            attendanceApi.markAttendance({
+                              studentId: student.studentId,
+                              moduleId: m.id,
+                              moduleName: m.name,
+                              date: today,
+                              status: 'absent',
+                              classStartTime: sessionForModule?.startTime,
+                              classEndTime: sessionForModule?.endTime,
+                            }).catch(() => {});
                             toast.success(`${m.name}: Absent`);
                           }}
                           className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-medium transition-colors ${status === "absent" ? "bg-red-500 text-white" : "bg-gray-100 text-gray-500 hover:bg-red-100 hover:text-red-600"}`}

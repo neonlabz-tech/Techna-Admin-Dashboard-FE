@@ -87,12 +87,15 @@ export interface ApiVideo {
 export interface ApiAttendance {
   _id: string;
   studentId: string;
+  studentName?: string;
   moduleId: string;
   moduleName: string;
   date: string;
   status: 'present' | 'absent';
   markedAt: string;
   sessionDate?: string;
+  classStartTime?: string;
+  classEndTime?: string;
   createdAt: string;
   updatedAt: string;
 }

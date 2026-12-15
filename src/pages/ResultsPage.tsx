@@ -618,6 +618,7 @@ export default function ResultsPage() {
                         type="number"
                         min={0}
                         max={100}
+                        placeholder="0-100"
                         value={row.marks}
                         onChange={(e) =>
                           updateRow(index, 'marks', e.target.value)

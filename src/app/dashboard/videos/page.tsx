@@ -409,7 +409,7 @@ export default function VideosPage() {
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Description <span className="font-normal text-gray-400">(optional)</span></label>
-            <textarea value={description} onChange={e => setDescription(e.target.value)} rows={3}
+            <textarea placeholder="Optional video description..." value={description} onChange={e => setDescription(e.target.value)} rows={3}
               className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm resize-none" />
           </div>
           <div className="flex gap-3 pt-2">

@@ -25,7 +25,9 @@ import {
   History,
   Plus,
   Download,
+  Clock,
 } from "lucide-react";
+import { attendanceApi } from "@/api/attendance.api";
 import { useToast } from "@/hooks/useToast";
 import Toast from "@/components/common/Toast";
 import DeleteModal from "@/components/common/DeleteModal";
@@ -118,10 +120,20 @@ export default function AttendancePage() {
   const [modules, setModules] = useState<ApiModule[]>([]);
   const [students, setStudents] = useState<ApiStudent[]>([]);
   const [attendances, setAttendances] = useState<ApiAttendance[]>([]);
+  const [sessions, setSessions] = useState<any[]>([]);
+  const [sessionModalOpen, setSessionModalOpen] = useState(false);
+  const [sessionForm, setSessionForm] = useState({
+    moduleId: "",
+    startTime: "09:00",
+    endTime: "11:00",
+  });
+  const [savingSession, setSavingSession] = useState(false);
+  const [closingSessionId, setClosingSessionId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [filterBatch, setFilterBatch] = useState("");
   const [filterModule, setFilterModule] = useState("");
   const [filterDate, setFilterDate] = useState("");
+  const [dateRange, setDateRange] = useState<"today" | "week" | "month" | "all">("today");
   const [search, setSearch] = useState("");
 
   const [expandedModules, setExpandedModules] = useState<Set<string>>(
@@ -159,12 +171,60 @@ export default function AttendancePage() {
     try {
       const params: Record<string, string> = {};
       if (date) params.date = date;
-      const data = await getAttendance(params);
+      const [data, sessionData] = await Promise.all([
+        getAttendance(params),
+        attendanceApi.getSessions(date ? { date } : undefined).catch(() => []),
+      ]);
       setAttendances(Array.isArray(data) ? data : []);
+      setSessions(Array.isArray(sessionData) ? sessionData : []);
     } catch {
       addToast("Failed to load attendance", "error");
     }
   }, []);
+
+  const handleStartSession = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sessionForm.moduleId) {
+      addToast("Please select a module", "error");
+      return;
+    }
+    const mod = modules.find((m) => m._id === sessionForm.moduleId);
+    setSavingSession(true);
+    try {
+      await attendanceApi.startSession({
+        moduleId: sessionForm.moduleId,
+        moduleName: mod?.name,
+        batch: mod?.batch,
+        sessionDate: filterDate || new Date().toISOString().split("T")[0],
+        startTime: sessionForm.startTime,
+        endTime: sessionForm.endTime,
+      });
+      addToast("Class attendance session started", "success");
+      setSessionModalOpen(false);
+      fetchAttendance(filterDate || undefined);
+    } catch {
+      addToast("Failed to start session", "error");
+    } finally {
+      setSavingSession(false);
+    }
+  };
+
+  const handleCloseSession = async (sessionId: string) => {
+    setClosingSessionId(sessionId);
+    try {
+      const res: any = await attendanceApi.closeSession(sessionId);
+      const count = res?.absentMarkedCount ?? 0;
+      addToast(
+        `Session closed. ${count} unscanned student(s) marked absent.`,
+        "success",
+      );
+      fetchAttendance(filterDate || undefined);
+    } catch {
+      addToast("Failed to close session", "error");
+    } finally {
+      setClosingSessionId(null);
+    }
+  };
 
   useEffect(() => {
     fetchAttendance(filterDate || undefined);
@@ -231,10 +291,24 @@ export default function AttendancePage() {
     
     // Date filter - normalize dates before comparing
     const recordDate = (a.sessionDate || a.date).split('T')[0];
-    const matchDate = !filterDate || recordDate === filterDate;
+    const nowLocal = new Date();
+    const todayStr = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
+    let matchDate = true;
+    if (filterDate) {
+      matchDate = recordDate === filterDate;
+    } else if (dateRange === 'today') {
+      matchDate = recordDate === todayStr;
+    } else if (dateRange === 'week') {
+      const weekAgo = new Date(nowLocal);
+      weekAgo.setDate(nowLocal.getDate() - 6);
+      const weekStartStr = `${weekAgo.getFullYear()}-${String(weekAgo.getMonth() + 1).padStart(2, '0')}-${String(weekAgo.getDate()).padStart(2, '0')}`;
+      matchDate = recordDate >= weekStartStr && recordDate <= todayStr;
+    } else if (dateRange === 'month') {
+      matchDate = recordDate.slice(0, 7) === todayStr.slice(0, 7);
+    }
     
     // Search filter
-    const studentName = student?.fullNameEnglish ?? "";
+    const studentName = a.studentName ?? student?.fullNameEnglish ?? "";
     const matchSearch =
       !search ||
       studentName.toLowerCase().includes(search.toLowerCase()) ||
@@ -255,11 +329,6 @@ export default function AttendancePage() {
 
   const groupedModuleKeys = Object.keys(groupedByModule);
 
-  useEffect(() => {
-    if (groupedModuleKeys.length > 0 && expandedModules.size === 0) {
-      setExpandedModules(new Set(groupedModuleKeys));
-    }
-  }, [groupedModuleKeys.join("|"), expandedModules.size]);
 
   const totalStudents = new Set(filteredAttendances.map((a) => a.studentId))
     .size;
@@ -373,20 +442,68 @@ export default function AttendancePage() {
             Track and manage student attendance
           </p>
         </div>
-        <button
-          type="button"
-          onClick={downloadAttendanceExcel}
-          disabled={filteredAttendances.length === 0 || isExporting}
-          className="flex shrink-0 items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 sm:rounded-xl sm:px-4 sm:py-2.5 sm:text-sm"
-          title="Download filtered attendance as Excel"
-        >
-          <Download className="h-4 w-4" />
-          <span className="hidden sm:inline">
-            {isExporting ? "Exporting..." : "Download Excel"}
-          </span>
-          <span className="sm:hidden">{isExporting ? "..." : "Excel"}</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSessionModalOpen(true)}
+            className="flex shrink-0 items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700 sm:rounded-xl sm:px-4 sm:py-2.5 sm:text-sm"
+          >
+            <Clock className="h-4 w-4" />
+            <span className="hidden sm:inline">Class Session</span>
+            <span className="sm:hidden">Session</span>
+          </button>
+          <button
+            type="button"
+            onClick={downloadAttendanceExcel}
+            disabled={filteredAttendances.length === 0 || isExporting}
+            className="flex shrink-0 items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 sm:rounded-xl sm:px-4 sm:py-2.5 sm:text-sm"
+            title="Download filtered attendance as Excel"
+          >
+            <Download className="h-4 w-4" />
+            <span className="hidden sm:inline">
+              {isExporting ? "Exporting..." : "Download Excel"}
+            </span>
+            <span className="sm:hidden">{isExporting ? "..." : "Excel"}</span>
+          </button>
+        </div>
       </div>
+
+      {sessions.length > 0 && (
+        <div className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3 sm:mb-5">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-indigo-600">
+            Class Sessions ({filterDate || "All Dates"})
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {sessions.map((s) => (
+              <div
+                key={s._id}
+                className="flex items-center gap-3 rounded-lg border border-indigo-100 bg-white px-3 py-2 text-xs shadow-sm"
+              >
+                <div>
+                  <p className="font-semibold text-gray-800">{s.moduleName}</p>
+                  <p className="text-[11px] text-gray-500">
+                    {s.sessionDate} • {s.startTime} - {s.endTime}
+                  </p>
+                </div>
+                {s.isClosed ? (
+                  <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-semibold text-gray-500">
+                    CLOSED
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={closingSessionId === s._id}
+                    onClick={() => handleCloseSession(s._id)}
+                    className="rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-700 hover:bg-amber-200 disabled:opacity-50"
+                  >
+                    {closingSessionId === s._id ? "Closing..." : "Close & Mark Absent"}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Summary cards */}
       <div className="mb-4 grid grid-cols-1 gap-2 md:mb-6 md:grid-cols-3 md:gap-4">
@@ -437,8 +554,8 @@ export default function AttendancePage() {
         </div>
       </div>
 
-      <div className="relative z-30 mb-4 flex flex-col gap-2 sm:mb-5 sm:flex-row sm:gap-3">
-        <div className="relative flex-1">
+      <div className="relative z-30 mb-4 flex flex-col gap-2 sm:mb-5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+        <div className="relative flex-1 min-w-[200px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <input
             value={search}
@@ -447,6 +564,35 @@ export default function AttendancePage() {
             className="w-full rounded-lg border border-gray-200 bg-white py-2.5 pl-10 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 sm:rounded-xl"
           />
         </div>
+        <div className="inline-flex items-center rounded-lg border border-gray-200 bg-white p-1 sm:rounded-xl">
+          {(
+            [
+              { key: "today", label: "Today" },
+              { key: "week", label: "Week" },
+              { key: "month", label: "Month" },
+              { key: "all", label: "All" },
+            ] as const
+          ).map((item) => {
+            const active = !filterDate && dateRange === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => {
+                  setFilterDate("");
+                  setDateRange(item.key);
+                }}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors sm:rounded-lg ${
+                  active
+                    ? "bg-indigo-600 text-white shadow-sm"
+                    : "text-gray-600 hover:bg-gray-100"
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
           <Filter className="hidden w-4 flex-shrink-0 text-gray-400 sm:block" />
           <div className="relative min-w-0">
@@ -454,15 +600,19 @@ export default function AttendancePage() {
             <input
               type="date"
               value={filterDate}
-              onChange={(e) => setFilterDate(e.target.value)}
+              onChange={(e) => {
+                setFilterDate(e.target.value);
+                if (e.target.value) setDateRange("all");
+              }}
               max={today}
               className="w-full rounded-lg border border-gray-200 bg-white py-2.5 pl-10 pr-3 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 sm:w-auto sm:rounded-xl sm:text-sm"
             />
           </div>
-          {(filterDate || filterBatch || filterModule || search) && (
+          {(filterDate || filterBatch || filterModule || search || dateRange !== "today") && (
             <button
               onClick={() => {
                 setFilterDate("");
+                setDateRange("today");
                 setFilterBatch("");
                 setFilterModule("");
                 setSearch("");
@@ -545,13 +695,19 @@ export default function AttendancePage() {
                 <div className="divide-y divide-gray-100">
                   {records.map((record) => {
                     const student = students.find(
-                      (s) => s.studentId === record.studentId,
+                      (s) => s.studentId === record.studentId || s._id === record.studentId,
                     );
                     const studentName =
-                      student?.fullNameEnglish ?? record.studentId;
+                      record.studentName ??
+                      student?.fullNameEnglish ??
+                      record.studentId;
                     const displayDate = formatDate(
                       record.sessionDate || record.date,
                     );
+                    const displayTime =
+                      record.classStartTime && record.classEndTime
+                        ? `${record.classStartTime} - ${record.classEndTime}`
+                        : formatTime(record.markedAt);
 
                     return (
                       <article key={record._id} className="p-3">
@@ -608,7 +764,7 @@ export default function AttendancePage() {
                                 Time
                               </p>
                               <p className="mt-1 font-medium text-gray-600">
-                                {formatTime(record.markedAt)}
+                                {displayTime}
                               </p>
                             </div>
                           </div>
@@ -788,14 +944,19 @@ export default function AttendancePage() {
                               <tbody className="divide-y divide-gray-100">
                                 {records.map((record) => {
                                   const student = students.find(
-                                    (s) => s.studentId === record.studentId,
+                                    (s) => s.studentId === record.studentId || s._id === record.studentId,
                                   );
                                   const studentName =
+                                    record.studentName ??
                                     student?.fullNameEnglish ??
                                     record.studentId;
                                   const displayDate = formatDate(
                                     record.sessionDate || record.date,
                                   );
+                                  const displayTime =
+                                    record.classStartTime && record.classEndTime
+                                      ? `${record.classStartTime} - ${record.classEndTime}`
+                                      : formatTime(record.markedAt);
                                   return (
                                     <tr
                                       key={record._id}
@@ -828,7 +989,7 @@ export default function AttendancePage() {
                                         )}
                                       </td>
                                       <td className="px-4 py-2.5 text-xs text-gray-500">
-                                        {formatTime(record.markedAt)}
+                                        {displayTime}
                                       </td>
                                       <td className="px-4 py-2.5 text-center">
                                         <span
@@ -1009,6 +1170,82 @@ export default function AttendancePage() {
             >
               Close
             </button>
+          </div>
+        </div>
+      )}
+
+      {sessionModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setSessionModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-bold text-gray-800 mb-1">
+              Start Class Attendance Session
+            </h3>
+            <p className="text-xs text-gray-500 mb-4">
+              Unscanned students enrolled in this module will be marked absent automatically after End Time.
+            </p>
+            <form onSubmit={handleStartSession} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  Module / Subject
+                </label>
+                <CompactSelect
+                  value={sessionForm.moduleId}
+                  onChange={(value) => setSessionForm((f) => ({ ...f, moduleId: value }))}
+                  options={[
+                    { value: "", label: "Select module..." },
+                    ...modules.map((m) => ({ value: m._id, label: m.name })),
+                  ]}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Start Time
+                  </label>
+                  <input
+                    type="time"
+                    required
+                    value={sessionForm.startTime}
+                    onChange={(e) => setSessionForm((f) => ({ ...f, startTime: e.target.value }))}
+                    className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    End Time
+                  </label>
+                  <input
+                    type="time"
+                    required
+                    value={sessionForm.endTime}
+                    onChange={(e) => setSessionForm((f) => ({ ...f, endTime: e.target.value }))}
+                    className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setSessionModalOpen(false)}
+                  className="flex-1 rounded-xl border border-gray-200 px-4 py-2 text-sm font-medium hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingSession}
+                  className="flex-1 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                >
+                  {savingSession ? "Starting..." : "Start Session"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
