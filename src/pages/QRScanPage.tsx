@@ -194,11 +194,11 @@ export default function QRScanPage() {
           )}
         </div>
         <canvas ref={canvasRef} className="hidden" />
-        <div className="p-4 flex items-center justify-between">
-          {cameraError && <p className="text-xs text-red-500">{cameraError}</p>}
-          {!cameraError && <p className="text-xs text-gray-400">{cameraActive ? 'Scanning… point at student QR code' : 'Click to start camera'}</p>}
+        <div className="p-4 flex flex-wrap items-center justify-between gap-2">
+          {cameraError && <p className="text-xs text-red-500 min-w-0 flex-1">{cameraError}</p>}
+          {!cameraError && <p className="text-xs text-gray-400 min-w-0 flex-1">{cameraActive ? 'Scanning… point at student QR code' : 'Click to start camera'}</p>}
           <button onClick={toggleCamera}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors ${cameraActive ? 'bg-red-100 text-red-600 hover:bg-red-200' : 'bg-indigo-600 text-white hover:bg-indigo-700'}`}>
+            className={`shrink-0 flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors ${cameraActive ? 'bg-red-100 text-red-600 hover:bg-red-200' : 'bg-indigo-600 text-white hover:bg-indigo-700'}`}>
             {cameraActive ? <><CameraOff className="w-4 h-4" /> Stop</> : <><Camera className="w-4 h-4" /> Start Camera</>}
           </button>
         </div>

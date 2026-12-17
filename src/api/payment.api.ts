@@ -13,6 +13,7 @@ export interface PaymentRecord {
   method: 'cash' | 'bank' | 'online';
   status: 'paid' | 'pending' | 'overdue';
   receiptNo: string;
+  transactionId?: string;
   batch: string;
   notes?: string;
   createdAt?: string;
@@ -30,6 +31,7 @@ export interface CreatePaymentPayload {
   method: 'cash' | 'bank' | 'online';
   status?: 'paid' | 'pending' | 'overdue';
   receiptNo?: string;
+  transactionId?: string;
   batch: string;
   notes?: string;
 }
@@ -110,11 +112,20 @@ export const paymentApi = {
     return extractRecord(result);
   },
 
+  async createBulk(items: CreatePaymentPayload[]): Promise<PaymentRecord[]> {
+    const result = await api.post('/payments/bulk', { items });
+    return extractPayments(result);
+  },
+
   async update(
     id: string,
     payload: Partial<CreatePaymentPayload>,
   ): Promise<PaymentRecord> {
     const result = await api.patch(`/payments/${id}`, payload);
     return extractRecord(result);
+  },
+
+  async remove(id: string): Promise<void> {
+    await api.delete(`/payments/${id}`);
   },
 };

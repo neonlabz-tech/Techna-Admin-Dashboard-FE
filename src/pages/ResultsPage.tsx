@@ -552,8 +552,8 @@ export default function ResultsPage() {
           </div>
         </div>
 
-        <div className="relative z-10 mt-4 hidden overflow-visible rounded-lg border border-gray-100 lg:block">
-          <table className="w-full min-w-[850px] text-sm">
+        <div className="relative z-20 mt-4 hidden overflow-visible rounded-lg border border-gray-100 lg:block">
+          <table className="w-full text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
               <tr>
                 <th className="px-4 py-2">Module / Subject</th>
@@ -577,7 +577,7 @@ export default function ResultsPage() {
 
                 return (
                   <tr key={index} className="border-t border-gray-100">
-                    <td className="px-4 py-2">
+                    <td className="px-4 py-2 align-top">
                       <CompactSelect
                         value={row.moduleName}
                         placeholder="Search module..."
@@ -592,7 +592,7 @@ export default function ResultsPage() {
                       />
                     </td>
 
-                    <td className="px-4 py-2">
+                    <td className="px-4 py-2 align-top">
                       <CompactSelect
                         value={row.examType}
                         placeholder="Select exam type"
@@ -613,22 +613,23 @@ export default function ResultsPage() {
                       )}
                     </td>
 
-                    <td className="px-4 py-2">
+                    <td className="px-4 py-2 align-top">
                       <input
                         type="number"
                         min={0}
                         max={100}
+                        placeholder="0-100"
                         value={row.marks}
                         onChange={(e) =>
                           updateRow(index, 'marks', e.target.value)
                         }
-                        className="w-full rounded-lg border border-gray-200 px-3 py-1.5 outline-none focus:border-blue-500"
+                        className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-blue-500"
                       />
                     </td>
 
-                    <td className="px-4 py-2">
+                    <td className="px-4 py-2 align-top">
                       <span
-                        className={`inline-flex min-w-12 justify-center rounded-lg border px-3 py-1 font-semibold ${gradeClass(
+                        className={`inline-flex min-w-12 justify-center rounded-lg border px-3 py-2 text-sm font-semibold ${gradeClass(
                           grade,
                         )}`}
                       >
@@ -636,11 +637,11 @@ export default function ResultsPage() {
                       </span>
                     </td>
 
-                    <td className="px-4 py-2 text-center">
+                    <td className="px-4 py-2 align-top text-center">
                       <button
                         type="button"
                         onClick={() => removeRow(index)}
-                        className="rounded-lg p-1.5 text-red-500 hover:bg-red-50"
+                        className="rounded-lg p-2 text-red-500 hover:bg-red-50"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -854,7 +855,7 @@ export default function ResultsPage() {
         </div>
 
        {/* Desktop Results Table */}
-<div className="hidden overflow-hidden rounded-xl border border-gray-100 xl:block">
+<div className="hidden overflow-x-auto rounded-xl border border-gray-100 xl:block">
   <table className="w-full text-sm">
     <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
       <tr>
@@ -927,7 +928,7 @@ export default function ResultsPage() {
             {isOpen && (
               <tr>
                 <td colSpan={7} className="bg-slate-50 px-6 py-4">
-                  <div className="rounded-xl border border-gray-100 bg-white">
+                  <div className="overflow-x-auto rounded-xl border border-gray-100 bg-white">
                     <table className="w-full text-sm">
                       <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
                         <tr>

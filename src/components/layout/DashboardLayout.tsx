@@ -7,6 +7,7 @@ import Sidebar, { MobileMenuButton } from './Sidebar';
 import { useAuthStore } from '../../store/authStore';
 import { announcementApi } from '@/api/announcement.api';
 import { dashboardApi } from '@/api/dashboard.api';
+import { classesApi } from '@/api/classes.api';
 import {
   Bell,
   CalendarDays,
@@ -136,11 +137,14 @@ export default function DashboardLayout({
       setNotificationsError(null);
 
       try {
-        const [students, payments, exams, announcements] = await Promise.all([
+        const now = new Date();
+        const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const [students, payments, exams, announcements, todayClasses] = await Promise.all([
           dashboardApi.getStudents(),
           dashboardApi.getPayments(),
           dashboardApi.getExams(),
           announcementApi.getAll(),
+          classesApi.getAll({ date: todayStr }).catch(() => []),
         ]);
 
         if (!active) return;
@@ -173,6 +177,22 @@ export default function DashboardLayout({
           : [];
 
         const nextNotifications: AdminNotification[] = [];
+
+        const openTodayClasses = Array.isArray(todayClasses)
+          ? todayClasses.filter((cls: any) => !cls.isClosed)
+          : [];
+
+        openTodayClasses.slice(0, 2).forEach((cls: any) => {
+          nextNotifications.push({
+            id: `class-today-${cls._id}`,
+            title: `Today's class: ${cls.moduleName}`,
+            description: `Batch ${cls.batch} • ${cls.startTime} - ${cls.endTime}`,
+            meta: 'Attendance open',
+            href: '/dashboard/attendance',
+            tone: 'indigo',
+            icon: 'exam',
+          });
+        });
 
         if (pendingStudents.length > 0) {
           nextNotifications.push({
@@ -265,11 +285,13 @@ export default function DashboardLayout({
     };
 
     loadNotifications();
+    const interval = setInterval(loadNotifications, 60000);
 
     return () => {
       active = false;
+      clearInterval(interval);
     };
-  }, []);
+  }, [pathname]);
 
   const unreadNotificationCount = notifications.filter(
     (notification) => !readNotificationIds.has(notification.id),

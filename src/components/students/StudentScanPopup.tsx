@@ -5,6 +5,7 @@ import { Student, PaymentRecord } from "../../types";
 import { useDataStore } from "../../store/dataStore";
 import { formatStudentId } from "../../utils/studentId";
 import { attendanceApi } from "@/api/attendance.api";
+import { classesApi, type ClassScheduleItem } from "@/api/classes.api";
 import { paymentApi } from "@/api/payment.api";
 import {
   X,
@@ -56,7 +57,19 @@ export default function StudentScanPopup({
   onAttendanceUpdate,
 }: Props) {
   const { modules } = useDataStore();
-  const today = new Date().toISOString().split("T")[0];
+  const nowLocal = new Date();
+  const today = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, "0")}-${String(nowLocal.getDate()).padStart(2, "0")}`;
+  const [todayClasses, setTodayClasses] = useState<ClassScheduleItem[]>([]);
+  const [loadingClasses, setLoadingClasses] = useState(true);
+
+  useEffect(() => {
+    setLoadingClasses(true);
+    classesApi
+      .getAll({ date: today, batch: student.batch })
+      .then((list) => setTodayClasses(Array.isArray(list) ? list : []))
+      .catch(() => setTodayClasses([]))
+      .finally(() => setLoadingClasses(false));
+  }, [today, student.batch]);
 
   const normalizeForMatch = (value: string = "") =>
   value
@@ -111,9 +124,13 @@ export default function StudentScanPopup({
     studentId: student.studentId,
   });
 
-  const getAttStatus = (moduleId: string) =>
-    localAttendance.find((a: any) => a.moduleId === moduleId && (a.date === today || String(a.date).startsWith(today)))
-      ?.status ?? null;
+  const getAttStatus = (moduleId: string, classStartTime?: string) =>
+    localAttendance.find(
+      (a: any) =>
+        a.moduleId === moduleId &&
+        (a.date === today || String(a.date).startsWith(today)) &&
+        (!classStartTime || !a.classStartTime || a.classStartTime === classStartTime),
+    )?.status ?? null;
 
   const getLatestPayment = (moduleId: string, moduleName: string) => {
   const normalizedModuleName = normalizeForMatch(moduleName);
@@ -298,7 +315,7 @@ const handlePaySubmit = async (e: React.FormEvent) => {
           >
             <X className="w-5 h-5" />
           </button>
-          <div className="flex items-center gap-5">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-5 pr-8">
             {/* Avatar */}
             {student.avatar ? (
               <img
@@ -348,68 +365,165 @@ const handlePaySubmit = async (e: React.FormEvent) => {
             <div className="flex items-center gap-2 mb-4">
               <Calendar className="w-4 h-4 text-indigo-500" />
               <h3 className="font-semibold text-gray-800">
-                Attendance — Today ({today})
+                Today&apos;s Scheduled Classes ({today})
               </h3>
             </div>
-            {studentModules.length === 0 ? (
+            {loadingClasses ? (
               <p className="text-sm text-gray-400 text-center py-3">
-                Not enrolled in any modules
+                Loading today&apos;s classes...
               </p>
-            ) : (
-              <div className="space-y-2">
-                {studentModules.map((m) => {
-                  const status = getAttStatus(m.id);
-                  return (
-                    <div
-                      key={m.id}
-                      className="flex items-center justify-between bg-white rounded-xl px-4 py-3 border border-gray-100"
-                    >
-                      <div>
-                        <p className="text-sm font-medium text-gray-800">
-                          {m.name}
-                        </p>
-                        {/* <p className="text-xs text-gray-400">{m.teacherName}</p> */}
+            ) : (() => {
+              const nowMinutes = nowLocal.getHours() * 60 + nowLocal.getMinutes();
+              const toMinutes = (hhmm: string) => {
+                const [h, m] = hhmm.split(":").map(Number);
+                return (h || 0) * 60 + (m || 0);
+              };
+              const isClassActiveNow = (cls: ClassScheduleItem) =>
+                !cls.isClosed &&
+                nowMinutes >= toMinutes(cls.startTime) - 30 &&
+                nowMinutes <= toMinutes(cls.endTime);
+
+              const studentScheduledClasses = todayClasses
+                .filter((cls) =>
+                  studentModules.some(
+                    (m) =>
+                      m.id === cls.moduleId ||
+                      normalizeForMatch(m.name) === normalizeForMatch(cls.moduleName),
+                  ),
+                )
+                .sort((a, b) => {
+                  const aActive = isClassActiveNow(a) ? 0 : 1;
+                  const bActive = isClassActiveNow(b) ? 0 : 1;
+                  return aActive !== bActive
+                    ? aActive - bActive
+                    : a.startTime.localeCompare(b.startTime);
+                });
+
+              if (studentScheduledClasses.length === 0) {
+                return (
+                  <p className="text-sm text-gray-400 text-center py-3">
+                    No classes scheduled for this student today
+                  </p>
+                );
+              }
+
+              return (
+                <div className="space-y-2">
+                  {studentScheduledClasses.map((cls) => {
+                    const status = getAttStatus(cls.moduleId, cls.startTime);
+                    const activeNow = isClassActiveNow(cls);
+                    return (
+                      <div
+                        key={cls._id}
+                        className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl px-4 py-3 border ${
+                          activeNow
+                            ? "bg-indigo-50/70 border-indigo-200"
+                            : "bg-white border-gray-100"
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm font-medium text-gray-800">
+                              {cls.moduleName}
+                            </p>
+                            {activeNow && (
+                              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                Active Now
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-indigo-600 font-medium">
+                            Class Time: {cls.startTime} - {cls.endTime}
+                            {cls.venue ? ` • ${cls.venue}` : ""}
+                          </p>
+                        </div>
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => {
+                              onAttendanceUpdate(cls.moduleId, today, "present");
+                              setLocalAttendance((prev) => [
+                                ...prev.filter(
+                                  (a: any) =>
+                                    !(
+                                      a.moduleId === cls.moduleId &&
+                                      String(a.date).startsWith(today) &&
+                                      (!a.classStartTime || a.classStartTime === cls.startTime)
+                                    ),
+                                ),
+                                {
+                                  moduleId: cls.moduleId,
+                                  date: today,
+                                  status: "present",
+                                  classStartTime: cls.startTime,
+                                  classEndTime: cls.endTime,
+                                },
+                              ]);
+                              attendanceApi
+                                .markAttendance({
+                                  studentId: student.studentId,
+                                  moduleId: cls.moduleId,
+                                  moduleName: cls.moduleName,
+                                  date: today,
+                                  status: "present",
+                                  classStartTime: cls.startTime,
+                                  classEndTime: cls.endTime,
+                                })
+                                .catch(() => {});
+                              toast.success(`${cls.moduleName}: Present`);
+                            }}
+                            className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-medium transition-colors ${status === "present" ? "bg-emerald-500 text-white" : "bg-gray-100 text-gray-500 hover:bg-emerald-100 hover:text-emerald-700"}`}
+                          >
+                            <CheckCircle className="w-3.5 h-3.5" /> Present
+                          </button>
+                          <button
+                            onClick={() => {
+                              onAttendanceUpdate(cls.moduleId, today, "absent");
+                              setLocalAttendance((prev) => [
+                                ...prev.filter(
+                                  (a: any) =>
+                                    !(
+                                      a.moduleId === cls.moduleId &&
+                                      String(a.date).startsWith(today) &&
+                                      (!a.classStartTime || a.classStartTime === cls.startTime)
+                                    ),
+                                ),
+                                {
+                                  moduleId: cls.moduleId,
+                                  date: today,
+                                  status: "absent",
+                                  classStartTime: cls.startTime,
+                                  classEndTime: cls.endTime,
+                                },
+                              ]);
+                              attendanceApi
+                                .markAttendance({
+                                  studentId: student.studentId,
+                                  moduleId: cls.moduleId,
+                                  moduleName: cls.moduleName,
+                                  date: today,
+                                  status: "absent",
+                                  classStartTime: cls.startTime,
+                                  classEndTime: cls.endTime,
+                                })
+                                .catch(() => {});
+                              toast.success(`${cls.moduleName}: Absent`);
+                            }}
+                            className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-medium transition-colors ${status === "absent" ? "bg-red-500 text-white" : "bg-gray-100 text-gray-500 hover:bg-red-100 hover:text-red-600"}`}
+                          >
+                            <XCircle className="w-3.5 h-3.5" /> Absent
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => {
-                            onAttendanceUpdate(m.id, today, "present");
-                            setLocalAttendance(prev => [
-                              ...prev.filter((a: any) => !(a.moduleId === m.id && String(a.date).startsWith(today))),
-                              { moduleId: m.id, date: today, status: 'present' },
-                            ]);
-                            attendanceApi.markAttendance({ studentId: student.studentId, moduleId: m.id, moduleName: m.name, date: today, status: 'present' }).catch(() => {});
-                            toast.success(`${m.name}: Present`);
-                          }}
-                          className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-medium transition-colors ${status === "present" ? "bg-emerald-500 text-white" : "bg-gray-100 text-gray-500 hover:bg-emerald-100 hover:text-emerald-700"}`}
-                        >
-                          <CheckCircle className="w-3.5 h-3.5" /> Present
-                        </button>
-                        <button
-                          onClick={() => {
-                            onAttendanceUpdate(m.id, today, "absent");
-                            setLocalAttendance(prev => [
-                              ...prev.filter((a: any) => !(a.moduleId === m.id && String(a.date).startsWith(today))),
-                              { moduleId: m.id, date: today, status: 'absent' },
-                            ]);
-                            attendanceApi.markAttendance({ studentId: student.studentId, moduleId: m.id, moduleName: m.name, date: today, status: 'absent' }).catch(() => {});
-                            toast.success(`${m.name}: Absent`);
-                          }}
-                          className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-medium transition-colors ${status === "absent" ? "bg-red-500 text-white" : "bg-gray-100 text-gray-500 hover:bg-red-100 hover:text-red-600"}`}
-                        >
-                          <XCircle className="w-3.5 h-3.5" /> Absent
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </div>
 
           {/* ── Payments ── */}
           <div className="bg-gray-50 rounded-2xl p-4 border border-gray-100">
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <div className="flex items-center gap-2">
                 <CreditCard className="w-4 h-4 text-indigo-500" />
                 <h3 className="font-semibold text-gray-800">Payments</h3>
@@ -478,7 +592,7 @@ const handlePaySubmit = async (e: React.FormEvent) => {
                   {pendingPayments.map((p) => (
                     <div
                       key={p.id}
-                      className="flex items-center justify-between text-xs px-3 py-2 bg-amber-50 rounded-lg border border-amber-100"
+                      className="flex flex-wrap items-center justify-between gap-2 text-xs px-3 py-2 bg-amber-50 rounded-lg border border-amber-100"
                     >
                       <span className="font-medium text-gray-700">
                         {p.moduleName}
@@ -520,7 +634,7 @@ const handlePaySubmit = async (e: React.FormEvent) => {
             className="absolute inset-0 bg-black/50"
             onClick={() => setPayModal(null)}
           />
-          <div className="relative bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl">
+          <div className="relative bg-white rounded-2xl p-6 w-full max-w-sm max-h-[90vh] overflow-y-auto shadow-2xl">
             <h3 className="font-bold text-gray-800 mb-4">
               {payModal.mode === "edit" ? "Edit Payment" : "Add Payment"}
             </h3>

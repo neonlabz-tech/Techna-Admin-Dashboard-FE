@@ -6,7 +6,7 @@ import { useDataStore } from '../store/dataStore';
 import type { Student, PaymentRecord } from '../types';
 import Modal from '../components/ui/Modal';
 import StudentCard from '../components/students/StudentCard';
-import { Plus, Search, Filter, Users } from 'lucide-react';
+import { Plus, Search, Filter, Users, Mail } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { attendanceApi } from '../api/attendance.api';
 import { paymentApi } from '../api/payment.api';
@@ -614,7 +614,7 @@ export default function StudentsPage() {
 
   return (
     <div className="p-3 pb-20 sm:p-6 sm:pb-6">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-800">Students</h1>
           <p className="text-gray-500 text-sm">
@@ -626,7 +626,7 @@ export default function StudentsPage() {
 
         <button
           onClick={openAdd}
-          className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition-colors"
+          className="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition-colors w-full sm:w-auto"
         >
           <Plus className="w-4 h-4" /> Add Student
         </button>
@@ -643,12 +643,12 @@ export default function StudentsPage() {
           />
         </div>
 
-        <div className="flex items-center gap-2">
-          <Filter className="w-4 h-4 text-gray-400" />
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <Filter className="w-4 h-4 text-gray-400 shrink-0" />
           <select
             value={filterBatch}
             onChange={(e) => setFilterBatch(e.target.value)}
-            className="px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white"
+            className="max-w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white"
           >
             {batchOptions.map((b) => (
               <option key={b} value={b === 'All Batches' ? '' : b}>
@@ -753,6 +753,7 @@ export default function StudentsPage() {
                             ? 'email'
                             : 'text'
                       }
+                      placeholder={`Enter ${label.toLowerCase()}...`}
                       value={form[field] || ''}
                       onChange={(e) => handleChange(field, e.target.value)}
                       required={['fullNameEnglish', 'email', 'phone'].includes(
@@ -867,6 +868,7 @@ export default function StudentsPage() {
                     O/L Index Number
                   </label>
                   <input
+                    placeholder="e.g. 12345678"
                     value={form.olIndexNumber || ''}
                     onChange={(e) =>
                       handleChange('olIndexNumber', e.target.value)
@@ -880,6 +882,7 @@ export default function StudentsPage() {
                     Name Used
                   </label>
                   <input
+                    placeholder="Name as on O/L certificate"
                     value={form.olNameUsed || ''}
                     onChange={(e) => handleChange('olNameUsed', e.target.value)}
                     className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -1128,8 +1131,9 @@ export default function StudentsPage() {
               <p className="text-sm font-medium text-gray-800">
                 {getStudentName(students.find((s) => s.id === rejectConfirm))}
               </p>
-              <p className="text-xs text-gray-500 mt-1">
-                📧 {students.find((s) => s.id === rejectConfirm)?.email}
+              <p className="flex items-center gap-1.5 text-xs text-gray-500 mt-1">
+                <Mail className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                {students.find((s) => s.id === rejectConfirm)?.email}
               </p>
             </div>
           )}
