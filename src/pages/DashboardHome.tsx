@@ -65,13 +65,13 @@ const ModuleEnrollmentChart = dynamic(
         y?: number;
         payload?: { value?: unknown };
       }) => {
-        const label = formatModuleAxisLabel(payload?.value);
+        const label = formatModuleAxisLabel(payload?.value, 12);
 
         return (
           <g transform={`translate(${x},${y})`}>
             <text
-              transform="rotate(-38)"
-              textAnchor="end"
+              dy={14}
+              textAnchor="middle"
               fill="#475569"
               fontSize={11}
               fontWeight={600}
@@ -155,7 +155,7 @@ const ModuleEnrollmentChart = dynamic(
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={data}
-                  margin={{ top: 16, right: 18, left: -18, bottom: 50 }}
+                  margin={{ top: 16, right: 16, left: 0, bottom: 24 }}
                   barCategoryGap={18}
                 >
                   <CartesianGrid strokeDasharray="3 3" stroke="#eef2f7" vertical={false} />
@@ -165,7 +165,7 @@ const ModuleEnrollmentChart = dynamic(
                     tickLine={false}
                     tick={<ModuleAxisTick />}
                     interval={0}
-                    height={56}
+                    height={36}
                   />
                   <YAxis
                     allowDecimals={false}
@@ -632,7 +632,7 @@ export default function DashboardHome() {
 
             {recentStudents.map((s: any) => (
               <div key={s.id || s._id} className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-600">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-600">
                   {(s.name || s.fullNameEnglish || 'S').charAt(0)}
                 </div>
 
@@ -693,8 +693,8 @@ export default function DashboardHome() {
                   </span>
                 </div>
 
-                <div>
-                  <p className="text-sm font-medium text-gray-800">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-gray-800 break-words">
                     {e.title || 'Untitled Exam'}
                   </p>
                   <p className="text-xs text-gray-500">

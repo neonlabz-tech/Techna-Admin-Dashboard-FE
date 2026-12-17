@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Exam } from '../types';
 import Modal from '../components/ui/Modal';
 import DeleteModal from '../components/common/DeleteModal';
@@ -11,6 +11,8 @@ import {
   ClipboardList,
   Download,
   Calendar,
+  GraduationCap,
+  MapPin,
   Search,
   X,
 } from 'lucide-react';
@@ -25,6 +27,37 @@ import CompactSelect from '@/components/ui/CompactSelect';
 import CompactDatePicker from '@/components/ui/CompactDatePicker';
 import { useDataStore } from '@/store/dataStore';
 
+
+type CalendarView = 'day' | 'week' | 'month' | 'list';
+
+const HOURS = Array.from({ length: 15 }, (_, i) => i + 7);
+
+function formatHourLabel(hour: number) {
+  if (hour === 12) return '12pm';
+  return hour > 12 ? `${hour - 12}pm` : `${hour}am`;
+}
+
+function getTodayStr() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+function toDateStr(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function getWeekStart(date: Date) {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const day = d.getDay();
+  const diff = day === 0 ? -6 : 1 - day;
+  d.setDate(d.getDate() + diff);
+  return d;
+}
+
+function timeToMinutes(hhmm: string) {
+  const [h, m] = (hhmm || '09:00').split(':').map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
 
 export default function ExamsPage() {
   
@@ -56,8 +89,11 @@ export default function ExamsPage() {
   const [exams, setExams] = useState<Exam[]>([]);
   const [search, setSearch] = useState('');
   const [filterBatch, setFilterBatch] = useState('');
+  const [view, setView] = useState<CalendarView>('week');
+  const [cursorDate, setCursorDate] = useState<Date>(() => new Date());
   const [modalOpen, setModalOpen] = useState(false);
   const [editExam, setEditExam] = useState<Exam | null>(null);
+  const [viewExam, setViewExam] = useState<Exam | null>(null);
   const [form, setForm] = useState<Omit<Exam, 'id'>>(emptyExam);
   const [selectedModules, setSelectedModules] = useState<
     { moduleId: string; moduleName: string }[]
@@ -123,10 +159,106 @@ export default function ExamsPage() {
     return matchSearch && matchBatch;
   });
 
+  const todayStr = getTodayStr();
+  const now = new Date();
+  const nowTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+  const isExamEnded = (e: Exam) =>
+    Boolean(e.date < todayStr || (e.date === todayStr && e.endTime && e.endTime <= nowTimeStr));
+
+  const handleExamClick = (e: Exam) => {
+    if (isExamEnded(e)) {
+      setViewExam(e);
+    } else {
+      openEdit(e);
+    }
+  };
+
+  const upcomingExams = useMemo(
+    () =>
+      filtered
+        .filter((e) => !isExamEnded(e))
+        .sort((a, b) =>
+          a.date !== b.date
+            ? a.date.localeCompare(b.date)
+            : a.startTime.localeCompare(b.startTime),
+        ),
+    [filtered, todayStr, nowTimeStr],
+  );
+
+  const navigateCalendar = (dir: -1 | 1) => {
+    setCursorDate((prev) => {
+      const next = new Date(prev);
+      if (view === 'month') next.setMonth(next.getMonth() + dir);
+      else if (view === 'week') next.setDate(next.getDate() + dir * 7);
+      else next.setDate(next.getDate() + dir);
+      return next;
+    });
+  };
+
+  const weekStart = useMemo(() => getWeekStart(cursorDate), [cursorDate]);
+  const weekDays = useMemo(
+    () =>
+      Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(weekStart);
+        d.setDate(weekStart.getDate() + i);
+        return d;
+      }),
+    [weekStart],
+  );
+
+  const headerTitle = useMemo(() => {
+    if (view === 'month') {
+      return cursorDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    }
+    if (view === 'day') {
+      return cursorDate.toLocaleDateString('en-US', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
+    }
+    const end = weekDays[6];
+    const sameMonth = weekStart.getMonth() === end.getMonth();
+    const startFmt = weekStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const endFmt = sameMonth
+      ? `${end.getDate()}, ${end.getFullYear()}`
+      : `${end.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${end.getFullYear()}`;
+    return `${startFmt} – ${endFmt}`;
+  }, [view, cursorDate, weekStart, weekDays]);
+
+  const monthCells = useMemo(() => {
+    const year = cursorDate.getFullYear();
+    const month = cursorDate.getMonth();
+    const first = new Date(year, month, 1).getDay();
+    const total = new Date(year, month + 1, 0).getDate();
+    const cells: (string | null)[] = [];
+    for (let i = 0; i < first; i++) cells.push(null);
+    for (let d = 1; d <= total; d++) {
+      cells.push(`${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+    }
+    return cells;
+  }, [cursorDate]);
+
+  const currentHourFloat = now.getHours() + now.getMinutes() / 60;
+
   const examToDelete = exams.find((e) => e.id === deleteConfirm);
 
-  const openAdd = () => {
-    setForm(emptyExam);
+  const openAdd = (prefillDate?: string, prefillStart?: string) => {
+    const targetDate = prefillDate && prefillDate >= todayStr ? prefillDate : todayStr;
+    const defaultStartHour = Math.min(20, Math.max(8, now.getHours() + 1));
+    const startTime =
+      prefillStart || `${String(defaultStartHour).padStart(2, '0')}:00`;
+    const endHour = Math.min(22, Number(startTime.split(':')[0]) + 2);
+    const endTime = `${String(endHour).padStart(2, '0')}:${startTime.split(':')[1] || '00'}`;
+
+    setForm({
+      ...emptyExam,
+      date: targetDate,
+      startTime,
+      endTime,
+    });
     setSelectedModules([{ moduleId: '', moduleName: '' }]);
     setSelectedBatches([BATCHES[0] || '']);
     setEditExam(null);
@@ -162,6 +294,19 @@ export default function ExamsPage() {
 
     if (validModules.length === 0 || validBatches.length === 0) {
       toast.error('Please select at least one Module and Batch');
+      return;
+    }
+
+    if (form.date < todayStr) {
+      toast.error('Exam date cannot be before today');
+      return;
+    }
+    if (form.date === todayStr && form.startTime <= nowTimeStr) {
+      toast.error('Start time must be after the current time');
+      return;
+    }
+    if (form.endTime <= form.startTime) {
+      toast.error('End time must be after start time');
       return;
     }
 
@@ -423,7 +568,7 @@ pdf.text(
           </button>
 
           <button
-            onClick={openAdd}
+            onClick={() => openAdd()}
           className="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition-colors"          >
             <Plus className="w-4 h-4" /> Publish Exam
           </button>
@@ -452,66 +597,389 @@ pdf.text(
         />
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-        {filtered.map((e) => (
-          <div
-            key={e.id}
-            className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 h-full flex flex-col"
-          >
-            <div className="flex items-start gap-3 mb-3">
-              <div className="w-12 h-12 bg-indigo-600 rounded-xl flex flex-col items-center justify-center text-white">
-                <span className="text-sm font-bold">
-                  {new Date(e.date).getDate()}
-                </span>
-                <span className="text-xs opacity-80">
-                  {new Date(e.date).toLocaleString('default', {
-                    month: 'short',
-                  })}
-                </span>
-              </div>
-
-              <div>
-                <h3 className="font-semibold text-gray-800">{e.title}</h3>
-                <p className="text-sm text-indigo-600">{e.moduleName}</p>
-              </div>
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_290px]">
+        {/* Left: Calendar Card */}
+        <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+          {/* Calendar Toolbar */}
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => navigateCalendar(-1)}
+                className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateCalendar(1)}
+                className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Next
+              </button>
+              <button
+                type="button"
+                onClick={() => setCursorDate(new Date())}
+                className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-500 hover:bg-gray-50"
+              >
+                Today
+              </button>
             </div>
 
-            <div className="space-y-1.5 text-sm text-gray-600 mb-4 flex-1">
-              <p className="flex items-center gap-2">
-                <Calendar className="w-3.5 h-3.5 text-gray-400" />
-                {e.date} · {e.startTime} – {e.endTime}
-              </p>
-              <p>📍 {e.venue}</p>
-              <p>🎓 {e.batch}</p>
-              {e.description && (
-                <p className="text-gray-400 text-xs">{e.description}</p>
+            <h2 className="text-base font-bold text-gray-800">{headerTitle}</h2>
+
+            <div className="inline-flex overflow-hidden rounded-lg border border-gray-200 bg-white">
+              {(['day', 'week', 'month', 'list'] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setView(v)}
+                  className={`px-3 py-1.5 text-xs font-semibold capitalize transition-colors ${
+                    view === v
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  {v}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {view === 'list' ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {filtered.map((e) => {
+                const ended = isExamEnded(e);
+                return (
+                  <div
+                    key={e.id}
+                    onClick={() => handleExamClick(e)}
+                    className={`cursor-pointer rounded-2xl border p-5 h-full flex flex-col transition ${
+                      ended
+                        ? 'bg-gray-100/80 border-gray-200 text-gray-500 opacity-75'
+                        : 'bg-white border-gray-100 shadow-sm hover:border-indigo-200'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3 mb-3">
+                      <div className={`w-12 h-12 shrink-0 rounded-xl flex flex-col items-center justify-center text-white ${ended ? 'bg-gray-400' : 'bg-indigo-600'}`}>
+                        <span className="text-sm font-bold">
+                          {new Date(e.date).getDate()}
+                        </span>
+                        <span className="text-xs opacity-80">
+                          {new Date(e.date).toLocaleString('default', {
+                            month: 'short',
+                          })}
+                        </span>
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="font-semibold text-gray-800 break-words">{e.title}</h3>
+                          {ended && (
+                            <span className="shrink-0 rounded-full bg-gray-200 px-2 py-0.5 text-[10px] font-semibold text-gray-600">
+                              ENDED
+                            </span>
+                          )}
+                        </div>
+                        <p className={`text-sm break-words ${ended ? 'text-gray-500' : 'text-indigo-600'}`}>
+                          {e.moduleName}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5 text-sm text-gray-600 mb-4 flex-1">
+                      <p className="flex items-center gap-2">
+                        <Calendar className={`w-3.5 h-3.5 shrink-0 ${ended ? 'text-gray-400' : 'text-indigo-500'}`} />
+                        {e.date} · {e.startTime} – {e.endTime}
+                      </p>
+                      <p className="flex items-center gap-2">
+                        <MapPin className={`w-3.5 h-3.5 shrink-0 ${ended ? 'text-gray-400' : 'text-indigo-500'}`} />
+                        {e.venue}
+                      </p>
+                      <p className="flex items-center gap-2">
+                        <GraduationCap className={`w-3.5 h-3.5 shrink-0 ${ended ? 'text-gray-400' : 'text-indigo-500'}`} />
+                        {e.batch}
+                      </p>
+                      {e.description && (
+                        <p className="text-gray-400 text-xs">{e.description}</p>
+                      )}
+                    </div>
+
+                    <div className="flex gap-2 mt-auto">
+                      {!ended && (
+                        <button
+                          onClick={(evt) => {
+                            evt.stopPropagation();
+                            openEdit(e);
+                          }}
+                          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 rounded-lg text-sm font-medium"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" /> Edit
+                        </button>
+                      )}
+
+                      <button
+                        onClick={(evt) => {
+                          evt.stopPropagation();
+                          setDeleteConfirm(e.id);
+                        }}
+                        className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg text-sm font-medium"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Delete
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {filtered.length === 0 && (
+                <div className="col-span-1 md:col-span-2 text-center py-16 text-gray-400">
+                  <ClipboardList className="w-12 h-12 mx-auto mb-3 opacity-30" />
+                  <p>No exams found</p>
+                </div>
               )}
             </div>
-
-            <div className="flex gap-2 mt-auto">
-              <button
-                onClick={() => openEdit(e)}
-                className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 rounded-lg text-sm font-medium"
-              >
-                <Edit2 className="w-3.5 h-3.5" /> Edit
-              </button>
-
-              <button
-                onClick={() => setDeleteConfirm(e.id)}
-                className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg text-sm font-medium"
-              >
-                <Trash2 className="w-3.5 h-3.5" /> Delete
-              </button>
+          ) : view === 'month' ? (
+            <div className="overflow-hidden rounded-lg border border-slate-300">
+              <div className="grid grid-cols-7 border-b-2 border-slate-300 bg-slate-100/80 divide-x divide-slate-300 text-center text-xs font-semibold text-slate-700">
+                {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+                  <div key={d} className="py-2">
+                    {d}
+                  </div>
+                ))}
+              </div>
+              <div className="grid grid-cols-7">
+                {monthCells.map((dateStr, idx) => {
+                  if (!dateStr) {
+                    return <div key={`m-empty-${idx}`} className="min-h-[92px] border-b border-r border-slate-300 bg-slate-50/60" />;
+                  }
+                  const dayExams = filtered.filter((e) => e.date === dateStr);
+                  const isToday = dateStr === todayStr;
+                  return (
+                    <div
+                      key={dateStr}
+                      onClick={() => openAdd(dateStr)}
+                      className={`min-h-[92px] cursor-pointer border-b border-r border-slate-300 p-1.5 transition hover:bg-indigo-50/30 ${
+                        isToday ? 'bg-indigo-50/50' : ''
+                      }`}
+                    >
+                      <span
+                        className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${
+                          isToday ? 'bg-indigo-600 text-white' : 'text-gray-700'
+                        }`}
+                      >
+                        {Number(dateStr.split('-')[2])}
+                      </span>
+                      <div className="mt-1 space-y-1">
+                        {dayExams.slice(0, 3).map((ex) => {
+                          const ended = isExamEnded(ex);
+                          return (
+                            <button
+                              key={ex.id}
+                              type="button"
+                              onClick={(evt) => {
+                                evt.stopPropagation();
+                                handleExamClick(ex);
+                              }}
+                              className={`block w-full truncate rounded px-1.5 py-0.5 text-left text-[10px] font-semibold ${
+                                ended
+                                  ? 'bg-gray-100 text-gray-400 opacity-75'
+                                  : 'bg-indigo-100 text-indigo-700 hover:bg-indigo-200'
+                              }`}
+                            >
+                              {ex.startTime} {ex.title}
+                            </button>
+                          );
+                        })}
+                        {dayExams.length > 3 && (
+                          <p className="text-[10px] font-medium text-gray-400">
+                            +{dayExams.length - 3} more
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        ))}
+          ) : (
+            /* Day & Week Time Grid */
+            <div className="overflow-x-auto">
+              {(() => {
+                const displayDays = view === 'day' ? [cursorDate] : weekDays;
+                return (
+                  <div className="min-w-[680px] border border-slate-300 rounded-lg overflow-hidden">
+                    <div
+                      className="grid border-b-2 border-slate-300 bg-slate-100/80"
+                      style={{
+                        gridTemplateColumns: `64px repeat(${displayDays.length}, minmax(0, 1fr))`,
+                      }}
+                    >
+                      <div className="border-r-2 border-slate-300 py-2 text-center text-[11px] font-medium text-slate-500" />
+                      {displayDays.map((d) => {
+                        const dStr = toDateStr(d);
+                        const isToday = dStr === todayStr;
+                        return (
+                          <div
+                            key={dStr}
+                            className={`border-r border-slate-300 py-2 text-center text-xs font-semibold last:border-r-0 ${
+                              isToday ? 'bg-indigo-50/70 text-indigo-700' : 'text-slate-700'
+                            }`}
+                          >
+                            {d.toLocaleDateString('en-US', {
+                              weekday: 'short',
+                              month: 'numeric',
+                              day: 'numeric',
+                            })}
+                          </div>
+                        );
+                      })}
+                    </div>
 
-        {filtered.length === 0 && (
-<div className="col-span-1 md:col-span-2 xl:col-span-3 text-center py-16 text-gray-400">           
-   <ClipboardList className="w-12 h-12 mx-auto mb-3 opacity-30" />
-            <p>No exams found</p>
+                    <div
+                      className="grid border-b-2 border-slate-300"
+                      style={{
+                        gridTemplateColumns: `64px repeat(${displayDays.length}, minmax(0, 1fr))`,
+                      }}
+                    >
+                      <div className="border-r-2 border-slate-300 py-2 pr-2 text-right text-[11px] font-medium text-slate-600">
+                        all-day
+                      </div>
+                      {displayDays.map((d) => {
+                        const dStr = toDateStr(d);
+                        return (
+                          <div
+                            key={`allday-${dStr}`}
+                            className={`h-8 border-r border-slate-300 last:border-r-0 ${
+                              dStr === todayStr ? 'bg-indigo-50/40' : ''
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+
+                    <div className="relative">
+                      {HOURS.map((hour) => (
+                        <div
+                          key={hour}
+                          className="grid border-b border-slate-300 last:border-b-0"
+                          style={{
+                            gridTemplateColumns: `64px repeat(${displayDays.length}, minmax(0, 1fr))`,
+                          }}
+                        >
+                          <div className="h-12 border-r-2 border-slate-300 pr-2 pt-1 text-right text-[11px] font-medium text-slate-600">
+                            {formatHourLabel(hour)}
+                          </div>
+                          {displayDays.map((d) => {
+                            const dStr = toDateStr(d);
+                            const isToday = dStr === todayStr;
+                            const slotExams = filtered.filter((ex) => {
+                              if (ex.date !== dStr) return false;
+                              const startHour = Number((ex.startTime || '09:00').split(':')[0]);
+                              return startHour === hour;
+                            });
+                            return (
+                              <div
+                                key={`${dStr}-${hour}`}
+                                onClick={() =>
+                                  openAdd(dStr, `${String(hour).padStart(2, '0')}:00`)
+                                }
+                                className={`relative h-12 cursor-pointer border-r border-slate-300 last:border-r-0 hover:bg-indigo-50/30 ${
+                                  isToday ? 'bg-indigo-50/30' : ''
+                                }`}
+                              >
+                                {isToday &&
+                                  Math.floor(currentHourFloat) === hour && (
+                                    <div
+                                      className="pointer-events-none absolute left-0 right-0 z-10 border-t-2 border-indigo-600"
+                                      style={{
+                                        top: `${((currentHourFloat - hour) * 100).toFixed(1)}%`,
+                                      }}
+                                    />
+                                  )}
+
+                                {slotExams.map((ex) => {
+                                  const ended = isExamEnded(ex);
+                                  const durMins = Math.max(
+                                    30,
+                                    timeToMinutes(ex.endTime) - timeToMinutes(ex.startTime),
+                                  );
+                                  const heightPx = Math.max(36, (durMins / 60) * 48 - 4);
+                                  return (
+                                    <div
+                                      key={ex.id}
+                                      onClick={(evt) => {
+                                        evt.stopPropagation();
+                                        handleExamClick(ex);
+                                      }}
+                                      style={{ height: `${heightPx}px` }}
+                                      className={`absolute left-1 right-1 top-0.5 z-20 overflow-hidden rounded-md border px-2 py-1 text-[11px] shadow-xs transition ${
+                                        ended
+                                          ? 'border-gray-200 bg-gray-100 text-gray-400 opacity-75'
+                                          : 'border-indigo-300 bg-indigo-100/95 text-indigo-900 hover:bg-indigo-200'
+                                      }`}
+                                    >
+                                      <p className="truncate font-bold leading-tight">
+                                        {ex.title}
+                                      </p>
+                                      <p className="truncate text-[10px] opacity-85">
+                                        {ex.startTime}-{ex.endTime} • {ex.moduleName} • {ex.batch}
+                                      </p>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+        </div>
+
+        {/* Right: Upcoming exams panel */}
+        <div className="h-fit rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+          <div className="mb-4">
+            <h3 className="text-sm font-bold text-gray-800">Upcoming exams</h3>
+            <p className="text-xs text-gray-400">
+              {upcomingExams.length} next exam{upcomingExams.length === 1 ? '' : 's'}
+            </p>
           </div>
-        )}
+
+          {upcomingExams.length === 0 ? (
+            <div className="py-10 text-center text-xs text-gray-400">
+              No upcoming exams for this filter.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {upcomingExams.slice(0, 8).map((ex) => (
+                <div
+                  key={ex.id}
+                  onClick={() => openEdit(ex)}
+                  className="cursor-pointer rounded-xl border border-gray-100 bg-gray-50/70 p-3 transition hover:border-indigo-200 hover:bg-indigo-50/40"
+                >
+                  <p className="truncate text-xs font-bold text-gray-800">
+                    {ex.title}
+                  </p>
+                  <p className="truncate text-[11px] font-medium text-indigo-600">
+                    {ex.moduleName}
+                  </p>
+                  <p className="mt-1 text-[11px] text-gray-600">
+                    {ex.date} • {ex.startTime} - {ex.endTime}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-gray-500">
+                    Batch {ex.batch}
+                    {ex.venue ? ` • ${ex.venue}` : ''}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       <Modal
@@ -731,6 +1199,65 @@ pdf.text(
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Read-only Exam Details Modal (for ended exams) */}
+      <Modal
+        isOpen={!!viewExam}
+        onClose={() => setViewExam(null)}
+        title="Exam Details"
+        size="md"
+      >
+        {viewExam && (
+          <div className="space-y-4 text-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold text-gray-900">{viewExam.title}</h3>
+                <p className="text-xs font-medium text-indigo-600">{viewExam.moduleName}</p>
+              </div>
+              <span className="rounded-full bg-gray-200 px-2.5 py-0.5 text-[11px] font-semibold text-gray-600">
+                ENDED
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 rounded-xl border border-gray-100 bg-gray-50 p-3.5 text-xs">
+              <div>
+                <p className="text-gray-400">Batch</p>
+                <p className="font-semibold text-gray-800">{viewExam.batch}</p>
+              </div>
+              <div>
+                <p className="text-gray-400">Date</p>
+                <p className="font-semibold text-gray-800">{viewExam.date}</p>
+              </div>
+              <div>
+                <p className="text-gray-400">Time</p>
+                <p className="font-semibold text-gray-800">
+                  {viewExam.startTime} - {viewExam.endTime}
+                </p>
+              </div>
+              <div>
+                <p className="text-gray-400">Venue</p>
+                <p className="font-semibold text-gray-800">{viewExam.venue || '—'}</p>
+              </div>
+              {viewExam.description && (
+                <div className="col-span-2">
+                  <p className="text-gray-400">Description</p>
+                  <p className="text-gray-700">{viewExam.description}</p>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setViewExam(null)}
+                className="rounded-xl bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        )}
       </Modal>
 
       <DeleteModal

@@ -629,8 +629,8 @@ function PaymentModal({
             <X className="w-5 h-5" />
           </button>
         </div>
-        <div className="px-6 py-5 grid grid-cols-2 gap-4">
-          <div className="col-span-2 flex flex-col gap-1">
+        <div className="px-4 sm:px-6 py-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="sm:col-span-2 flex flex-col gap-1">
             <Label text="Student" required />
             <CompactSelect
               value={form.studentId}
@@ -655,7 +655,7 @@ function PaymentModal({
           </div>
 
           <>
-              <div className="col-span-2 flex flex-col gap-1">
+              <div className="sm:col-span-2 flex flex-col gap-1">
                 <div className="flex items-center justify-between">
                   <Label text="Subjects / Modules" required />
                   {fetchingMods && (
@@ -745,7 +745,7 @@ function PaymentModal({
                 )}
               </div>
 
-              <div className="col-span-2 flex flex-col gap-1">
+              <div className="sm:col-span-2 flex flex-col gap-1">
                 <Label text="Additional Fees" />
                 <div className="border border-gray-200 rounded-xl divide-y divide-gray-100">
                   {ADDITIONAL_FEES.map(fee => {
@@ -787,7 +787,7 @@ function PaymentModal({
                 </div>
               </div>
 
-              <div className="col-span-2 flex items-center justify-between px-4 py-3 rounded-xl bg-indigo-50 border border-indigo-100">
+              <div className="sm:col-span-2 flex items-center justify-between px-4 py-3 rounded-xl bg-indigo-50 border border-indigo-100">
                 <span className="text-sm font-medium text-indigo-600">Total Amount</span>
                 <span className="text-lg font-bold text-indigo-700">LKR {totalAmount.toLocaleString()}</span>
               </div>
@@ -857,7 +857,7 @@ function PaymentModal({
             </select>
           </div>
 
-          <div className="col-span-2 flex flex-col gap-1">
+          <div className="sm:col-span-2 flex flex-col gap-1">
             <Label text="Notes" />
             <textarea value={form.notes}
               onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
@@ -1095,7 +1095,7 @@ function StudentTableRow({
                 )}
               </div>
               {payments.length > 0 ? (
-                <div className="rounded-xl overflow-hidden border border-indigo-100">
+                <div className="rounded-xl overflow-x-auto border border-indigo-100">
                   <table className="w-full text-sm bg-white">
                     <thead>
                       <tr className="bg-indigo-50 border-b border-indigo-100">
@@ -2034,19 +2034,19 @@ const yearOptions = Array.from({ length: 5 }, (_, i) => currentYear - 2 + i);
   return (
     <div className="p-3 pb-20 sm:p-6 sm:pb-6">
 
-      <div className="mb-4 flex flex-row items-start justify-between gap-3 sm:mb-6 sm:items-center">
+      <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:mb-6">
         <div>
           <h1 className="text-lg font-bold text-gray-800 sm:text-2xl">Payments</h1>
           <p className="text-xs text-gray-500 sm:text-sm">{payments.length} total records</p>
         </div>
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           {loading && (
             <div className="hidden items-center gap-2 text-sm text-indigo-500 sm:flex">
               <Loader2 className="w-4 h-4 animate-spin" /> Loading…
             </div>
           )}
           <button onClick={fetchPayments} disabled={loading}
-            className="hidden items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-50 sm:flex sm:px-4">
+            className="flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs sm:text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-50 sm:px-4">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
           </button>
           <button onClick={() => setShowAddModal(true)}
@@ -2054,7 +2054,7 @@ const yearOptions = Array.from({ length: 5 }, (_, i) => currentYear - 2 + i);
             <Plus className="w-4 h-4" /> Add Payment
           </button>
           <button onClick={generateAllPDF}
-            className="hidden items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-800 transition-colors hover:bg-gray-50 sm:flex">
+            className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium text-gray-800 transition-colors hover:bg-gray-50">
             <Download className="w-4 h-4" /> Export PDF
           </button>
         </div>

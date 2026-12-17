@@ -35,7 +35,10 @@ const dualStorage: StateStorage = {
 interface JwtPayload {
   sub: string;
   email: string;
+  name?: string;
   role: string;
+  isSuperAdmin?: boolean;
+  allowedPages?: string[];
   iat?: number;
   exp?: number;
 }
@@ -72,7 +75,13 @@ export const useAuthStore = create<AuthStore>()(
       login: async (email: string, password: string, remember = false) => {
         try {
           const response = await authApi.login(email, password);
-          const { access_token, role } = response;
+          const {
+            access_token,
+            role,
+            isSuperAdmin,
+            allowedPages,
+            name,
+          } = response;
 
           if (role !== 'admin') {
             return {
@@ -90,11 +99,22 @@ export const useAuthStore = create<AuthStore>()(
             };
           }
 
+          const resolvedIsSuperAdmin = Boolean(
+            isSuperAdmin ?? decoded.isSuperAdmin,
+          );
+          const resolvedAllowedPages = Array.isArray(allowedPages)
+            ? allowedPages
+            : Array.isArray(decoded.allowedPages)
+              ? decoded.allowedPages
+              : [];
+
           const user: User = {
             id: decoded.sub,
-            name: decoded.email.split('@')[0] || 'Admin',
+            name: name || decoded.name || decoded.email.split('@')[0] || 'Admin',
             email: decoded.email,
             role: 'admin',
+            isSuperAdmin: resolvedIsSuperAdmin,
+            allowedPages: resolvedAllowedPages,
             createdAt: new Date().toISOString(),
           };
 
@@ -186,6 +206,10 @@ export const useAuthStore = create<AuthStore>()(
             name: session.name || session.email || 'Admin',
             email: session.email || '',
             role: 'admin',
+            isSuperAdmin: Boolean(session.isSuperAdmin),
+            allowedPages: Array.isArray(session.allowedPages)
+              ? session.allowedPages
+              : [],
             phone: session.phone || undefined,
             createdAt: session.createdAt || new Date().toISOString(),
           };

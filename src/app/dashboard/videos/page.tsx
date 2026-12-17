@@ -237,12 +237,12 @@ export default function VideosPage() {
   return (
     <div className="p-3 pb-20 sm:p-6 sm:pb-6">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-800">Lecture Videos</h1>
           <p className="text-gray-500 text-sm">{videos.length} videos · {modules.length} subjects</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={handleSyncR2}
             disabled={syncing}
@@ -326,7 +326,7 @@ export default function VideosPage() {
           </div>
         ))}
         {filtered.length === 0 && (
-          <div className="col-span-3 text-center py-16 text-gray-400">
+          <div className="col-span-full text-center py-16 text-gray-400">
             <Play className="w-12 h-12 mx-auto mb-3 opacity-30" />
             <p>No videos found</p>
             <p className="text-xs mt-1">

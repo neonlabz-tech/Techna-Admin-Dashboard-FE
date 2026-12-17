@@ -3,9 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useDataStore } from '../store/dataStore';
 import type { Student, PaymentRecord } from '../types';
 import { formatStudentId } from '../utils/studentId';
-import { QrCode, Search, ScanLine, Camera, CameraOff, Clock } from 'lucide-react';
+import { QrCode, Search, ScanLine, Camera, CameraOff } from 'lucide-react';
 import StudentScanPopup from '../components/students/StudentScanPopup';
-import { attendanceApi } from '../api/attendance.api';
 
 export default function QRScanPage() {
   const { students, fetchStudents } = useDataStore();
@@ -13,8 +12,6 @@ export default function QRScanPage() {
   const [scannedStudent, setScannedStudent] = useState<Student | null>(null);
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState('');
-  const [sessions, setSessions] = useState<any[]>([]);
-  const [selectedSessionId, setSelectedSessionId] = useState<string>('');
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -24,18 +21,7 @@ export default function QRScanPage() {
   const jsQRRef = useRef<any>(null);
   
   useEffect(() => { studentsRef.current = students; }, [students]);
-  useEffect(() => {
-    fetchStudents();
-    const today = new Date().toISOString().split('T')[0];
-    attendanceApi
-      .getSessions({ date: today })
-      .then((list) => {
-        const open = (Array.isArray(list) ? list : []).filter((s: any) => !s.isClosed);
-        setSessions(open);
-        if (open.length > 0) setSelectedSessionId(open[0]._id);
-      })
-      .catch(() => {});
-  }, []);
+  useEffect(() => { fetchStudents(); }, []);
 
   const openStudent = (s: Student) => {
     pausedRef.current = true;
@@ -172,7 +158,6 @@ export default function QRScanPage() {
   };
 
   const currentStudent = scannedStudent ? students.find(s => s.id === scannedStudent.id) || scannedStudent : null;
-  const activeSession = sessions.find(s => s._id === selectedSessionId) || null;
 
   return (
     <div className="mx-auto max-w-2xl p-3 pb-20 sm:p-6 sm:pb-6">
@@ -183,35 +168,6 @@ export default function QRScanPage() {
         <h1 className="text-2xl font-bold text-gray-800">QR Scanner</h1>
         <p className="text-gray-500 text-sm mt-1">Scan student QR code or search by ID / name</p>
       </div>
-
-      {sessions.length > 0 && (
-        <div className="bg-indigo-50 border border-indigo-100 rounded-2xl p-4 mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-indigo-700">
-            <Clock className="w-4 h-4 flex-shrink-0" />
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide">Active Class Session</p>
-              {activeSession && (
-                <p className="text-sm font-bold text-gray-800">
-                  {activeSession.moduleName} • {activeSession.startTime} - {activeSession.endTime}
-                </p>
-              )}
-            </div>
-          </div>
-          {sessions.length > 1 && (
-            <select
-              value={selectedSessionId}
-              onChange={(e) => setSelectedSessionId(e.target.value)}
-              className="px-3 py-1.5 rounded-lg border border-indigo-200 bg-white text-xs font-medium text-gray-700"
-            >
-              {sessions.map((s) => (
-                <option key={s._id} value={s._id}>
-                  {s.moduleName} ({s.startTime} - {s.endTime})
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-      )}
 
       {/* Camera Section */}
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden mb-4">
@@ -238,11 +194,11 @@ export default function QRScanPage() {
           )}
         </div>
         <canvas ref={canvasRef} className="hidden" />
-        <div className="p-4 flex items-center justify-between">
-          {cameraError && <p className="text-xs text-red-500">{cameraError}</p>}
-          {!cameraError && <p className="text-xs text-gray-400">{cameraActive ? 'Scanning… point at student QR code' : 'Click to start camera'}</p>}
+        <div className="p-4 flex flex-wrap items-center justify-between gap-2">
+          {cameraError && <p className="text-xs text-red-500 min-w-0 flex-1">{cameraError}</p>}
+          {!cameraError && <p className="text-xs text-gray-400 min-w-0 flex-1">{cameraActive ? 'Scanning… point at student QR code' : 'Click to start camera'}</p>}
           <button onClick={toggleCamera}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors ${cameraActive ? 'bg-red-100 text-red-600 hover:bg-red-200' : 'bg-indigo-600 text-white hover:bg-indigo-700'}`}>
+            className={`shrink-0 flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors ${cameraActive ? 'bg-red-100 text-red-600 hover:bg-red-200' : 'bg-indigo-600 text-white hover:bg-indigo-700'}`}>
             {cameraActive ? <><CameraOff className="w-4 h-4" /> Stop</> : <><Camera className="w-4 h-4" /> Start Camera</>}
           </button>
         </div>
@@ -294,7 +250,6 @@ export default function QRScanPage() {
       {currentStudent && (
         <StudentScanPopup
           student={currentStudent}
-          activeSession={activeSession}
           onClose={closeStudent}
           onPaymentAdd={handlePaymentAdd}
           onPaymentUpdate={handlePaymentUpdate}

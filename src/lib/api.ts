@@ -107,7 +107,7 @@ export interface CreateModuleDto {
   description: string;
   duration: string;
   fee: number;
-  batch: string;
+  batch?: string;
   status?: 'active' | 'inactive';
   term?: string;
   unit?: number;

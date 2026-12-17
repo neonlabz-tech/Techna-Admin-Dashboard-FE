@@ -1,7 +1,20 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, Edit2, Loader2, Plus, Search, Trash2 } from 'lucide-react';
+import {
+  Banknote,
+  BookOpen,
+  CalendarDays,
+  Clock,
+  Edit2,
+  GraduationCap,
+  Layers,
+  Loader2,
+  Plus,
+  Search,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import Toast from '@/components/common/Toast';
 
@@ -15,7 +28,6 @@ import {
   isAxiosError,
   updateModule,
 } from '@/lib/api';
-import { getStudents } from '@/api/studentApi';
 import { validateModuleForm } from '@/lib/validation';
 import DeleteModal from '@/components/common/DeleteModal';
 import Modal from '@/components/ui/Modal';
@@ -31,7 +43,6 @@ interface FormState {
   teacherName: string;
   duration: string;
   fee: string;
-  batch: string;
   status: 'active' | 'inactive';
   term: string;
   unit: number;
@@ -46,7 +57,6 @@ const EMPTY_FORM: FormState = {
   teacherName: '',
   duration: '',
   fee: '',
-  batch: '',
   status: 'active',
   term: '',
   unit: 0,
@@ -97,7 +107,6 @@ export default function ModulesPage() {
   const [teachers, setTeachers] = useState<ApiTeacher[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [batches, setBatches] = useState<string[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -114,23 +123,6 @@ export default function ModulesPage() {
     setModules(data);
   }, []);
 
-  const fetchBatches = useCallback(async () => {
-    try {
-      const studentList = await getStudents();
-      const distinctBatches = Array.from(
-        new Set(
-          (studentList ?? [])
-            .map((s: any) => s.batch)
-            .filter(Boolean),
-        ),
-      );
-      setBatches(distinctBatches);
-    } catch (err) {
-      console.error('Failed to load batches from students:', err);
-      setBatches([]);
-    }
-  }, []);
-
   useEffect(() => {
     (async () => {
       setLoading(true);
@@ -138,7 +130,6 @@ export default function ModulesPage() {
         await Promise.all([
           fetchModules(),
           getTeachers().then(setTeachers),
-          fetchBatches(),
         ]);
       } catch (err) {
         addToast(extractErrorMessage(err), 'error');
@@ -146,13 +137,11 @@ export default function ModulesPage() {
         setLoading(false);
       }
     })();
-  }, [fetchModules, fetchBatches]);
-
- 
+  }, [fetchModules]);
 
   const openAdd = () => {
     setEditId(null);
-    setForm({ ...EMPTY_FORM, batch: batches[0] ?? '' });
+    setForm(EMPTY_FORM);
     setModalOpen(true);
   };
 
@@ -174,7 +163,6 @@ export default function ModulesPage() {
         teacherName: mod.teacherName,
         duration: mod.duration,
         fee: String(mod.fee),
-        batch: mod.batch,
         status: mod.status,
         term: mod.term ?? '',
         unit: mod.unit ?? 0,
@@ -229,7 +217,6 @@ export default function ModulesPage() {
         description: form.description.trim(),
         duration: form.duration.trim(),
         fee: Number(form.fee),
-        batch: form.batch,
         status: form.status,
         term: form.term.trim(),
         unit: form.unit,
@@ -276,7 +263,7 @@ export default function ModulesPage() {
     (m) =>
       m.name.toLowerCase().includes(search.toLowerCase()) ||
       m.teacherName.toLowerCase().includes(search.toLowerCase()) ||
-      m.batch.toLowerCase().includes(search.toLowerCase()),
+      (m.batch ?? '').toLowerCase().includes(search.toLowerCase()),
   );
 
   const moduleToDelete = modules.find((m) => m._id === deleteId);
@@ -286,7 +273,7 @@ export default function ModulesPage() {
   return (
     <div className="p-3 pb-20 sm:p-6 sm:pb-6">
       
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-800">Modules</h1>
           <p className="text-gray-500 text-sm">
@@ -295,7 +282,7 @@ export default function ModulesPage() {
         </div>
         <button
           onClick={openAdd}
-          className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition-colors"
+          className="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition-colors w-full sm:w-auto"
         >
           <Plus className="w-4 h-4" /> Add Module
         </button>
@@ -344,20 +331,43 @@ export default function ModulesPage() {
                 </span>
               </div>
 
-              <h3 className="font-bold text-gray-800 text-lg">{mod.name}</h3>
+              <h3 className="font-bold text-gray-800 text-lg truncate" title={mod.name}>{mod.name}</h3>
               <p className="text-sm text-gray-500 mt-1 mb-3 line-clamp-2">{mod.description}</p>
 
-              <div className="space-y-1.5 text-sm text-gray-600">
-                <p>👨‍🏫 {mod.teacherName}</p>
-                <p>📅 {mod.batch}</p>
-                <p>⏱ {mod.duration}</p>
-                <p>💰 LKR {mod.fee.toLocaleString()}</p>
-                <p>📎 {(mod.resources ?? []).length} resources</p>
-                {mod.term && <p>🗓 {mod.term}</p>}
-                {mod.unit != null && mod.unit > 0 && <p>📚 {mod.unit} Units</p>}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2 text-sm text-gray-600">
+                <p className="flex items-center gap-2 min-w-0">
+                  <GraduationCap className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                  <span className="truncate">{mod.teacherName}</span>
+                </p>
+                {mod.batch && (
+                  <p className="flex items-center gap-2 min-w-0">
+                    <Users className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                    <span className="truncate">{mod.batch}</span>
+                  </p>
+                )}
+                <p className="flex items-center gap-2 min-w-0">
+                  <Clock className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                  <span className="truncate">{mod.duration}</span>
+                </p>
+                <p className="flex items-center gap-2 min-w-0">
+                  <Banknote className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                  <span className="truncate">LKR {mod.fee.toLocaleString()}</span>
+                </p>
+                {mod.term && (
+                  <p className="flex items-center gap-2 min-w-0">
+                    <CalendarDays className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                    <span className="truncate">{mod.term}</span>
+                  </p>
+                )}
+                {mod.unit != null && mod.unit > 0 && (
+                  <p className="flex items-center gap-2 min-w-0">
+                    <Layers className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                    <span className="truncate">{mod.unit} Units</span>
+                  </p>
+                )}
               </div>
 
-              <div className="mt-auto flex gap-2 mt-4">
+              <div className="mt-auto flex gap-2 pt-4">
                 <button
                   onClick={() => openEdit(mod._id)}
                   className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 rounded-lg text-sm font-medium transition-colors"
@@ -406,7 +416,7 @@ export default function ModulesPage() {
         ) : (
         <form
           onSubmit={handleSubmit}
-          className="grid grid-cols-1 lg:grid-cols-2 gap-3 max-h-[70vh] overflow-y-auto pr-1"
+          className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[70vh] overflow-y-auto pr-1"
         >        
             {/* 1. Module Name — full width */}
             <div className="md:col-span-2">
@@ -459,7 +469,7 @@ export default function ModulesPage() {
             </div>
 
             
-            <div>
+            <div className="md:col-span-2">
               <label className="block text-sm font-medium text-gray-700 mb-1">Teacher</label>
               <select
                 required
@@ -471,23 +481,6 @@ export default function ModulesPage() {
                 {teachers.map((t) => (
                   <option key={t._id} value={t._id}>{t.fullName}</option>
                 ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Batch</label>
-              <select
-                required
-                value={form.batch}
-                onChange={(e) => setForm((f) => ({ ...f, batch: e.target.value }))}
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
-              >
-                <option value="">Select batch...</option>
-                {batches.map((b) => (
-                  <option key={b} value={b}>{b}</option>
-                ))}
-                {form.batch && !batches.includes(form.batch) && (
-                  <option value={form.batch}>{form.batch}</option>
-                )}
               </select>
             </div>
 
