@@ -125,7 +125,7 @@ export default function ClassesPage() {
   }, []);
 
   const teacherNameOf = (t: ApiTeacher) =>
-    `${t.firstName || ''} ${t.lastName || ''}`.trim() || t.email;
+    (t.fullName || '').trim() || t.email;
 
   const openAdd = (prefillDate?: string, prefillStart?: string) => {
     const todayStr = getTodayStr();
