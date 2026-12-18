@@ -3,6 +3,8 @@ export interface User {
   name: string;
   email: string;
   role: 'admin';
+  isSuperAdmin?: boolean;
+  allowedPages?: string[];
   avatar?: string;
   phone?: string;
   createdAt: string;

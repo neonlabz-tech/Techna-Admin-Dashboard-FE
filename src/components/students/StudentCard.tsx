@@ -5,11 +5,14 @@ import { usePathname } from 'next/navigation';
 import { Student } from '../../types';
 import { isPendingStudentId, formatStudentId } from '../../utils/studentId';
 import {
-  Eye,
-  Edit2,
-  Trash2,
-  Clock,
+  BookOpen,
   ChevronDown,
+  Clock,
+  Edit2,
+  Eye,
+  Mail,
+  Phone,
+  Trash2,
 } from 'lucide-react';
 
 interface Props {
@@ -173,11 +176,20 @@ export default function StudentCard({
       </div>
 
       <div className="mb-4 space-y-2 break-words text-xs text-gray-500">
-        <p>📧 {student.email}</p>
-        <p>📞 {student.phone}</p>
-        <p>
-          📚 {student.modules?.length || 0} module
-          {(student.modules?.length || 0) !== 1 ? 's' : ''} enrolled
+        <p className="flex items-center gap-2 min-w-0">
+          <Mail className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+          <span className="truncate">{student.email}</span>
+        </p>
+        <p className="flex items-center gap-2 min-w-0">
+          <Phone className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+          <span>{student.phone}</span>
+        </p>
+        <p className="flex items-center gap-2 min-w-0">
+          <BookOpen className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+          <span>
+            {student.modules?.length || 0} module
+            {(student.modules?.length || 0) !== 1 ? 's' : ''} enrolled
+          </span>
         </p>
       </div>
 

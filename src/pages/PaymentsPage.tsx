@@ -56,6 +56,41 @@ interface StudentTracking {
   payments: PaymentRecord[];
 }
 
+function formatStudentNameWithInitials(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) return '';
+  const parts = trimmed.split(/\s+/);
+  const last = parts[parts.length - 1];
+  const formattedLast = last.charAt(0).toUpperCase() + last.slice(1).toLowerCase();
+  if (parts.length === 1) return formattedLast;
+  const initials = parts.slice(0, -1).map(part => `${part.charAt(0).toUpperCase()}.`);
+  return [...initials, formattedLast].join(' ');
+}
+
+function fitPdfText(
+  pdf: { getTextWidth: (text: string) => number },
+  text: string,
+  maxWidthMm: number,
+): string {
+  if (!text || maxWidthMm <= 0) return '';
+  if (pdf.getTextWidth(text) <= maxWidthMm) return text;
+
+  const ellipsis = '…';
+  if (pdf.getTextWidth(ellipsis) > maxWidthMm) return '';
+
+  let low = 0;
+  let high = text.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (pdf.getTextWidth(text.slice(0, mid) + ellipsis) <= maxWidthMm) {
+      low = mid;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return text.slice(0, low).trimEnd() + ellipsis;
+}
+
 function isApprovedStudent(student: Record<string, unknown>): boolean {
   const statusCandidates = [
     student.status,
@@ -169,11 +204,13 @@ function extractStudentModules(s: Record<string, unknown>): unknown[] {
 function PaymentModal({
   onClose,
   onSuccess,
+  onDelete,
   initialData,
   batches = [],
 }: {
   onClose: () => void;
   onSuccess: (p: PaymentRecord) => void;
+  onDelete?: (id: string) => void;
   initialData?: PaymentRecord | null;
   batches?: string[];
 }) {
@@ -309,7 +346,9 @@ function PaymentModal({
       setRegisteredModuleIds(prev => [...new Set([...prev, ...paymentIds])] as string[]);
 
       if (isEdit && initialData) {
-        const group = merged.filter(p => p.paidDate === initialData.paidDate);
+        const group = initialData.transactionId
+          ? merged.filter(p => p.transactionId === initialData.transactionId)
+          : merged.filter(p => p.paidDate === initialData.paidDate && !p.transactionId);
         if (!group.some(p => p.id === initialData.id)) group.push(initialData);
 
         const map: Record<string, PaymentRecord> = {};
@@ -493,16 +532,39 @@ function PaymentModal({
 
       let updatedCount = 0;
       let createdCount = 0;
+      let deletedCount = 0;
       let skippedCount = 0;
-      for (const item of lineItems) {
-        const existing = isEdit ? existingRecordMap[item.key] : undefined;
-        if (existing) {
-          const result = await paymentApi.update(existing.id, item.payload);
-          onSuccess(result);
-          updatedCount++;
-        } else {
+
+      if (isEdit) {
+        const selectedKeys = new Set(lineItems.map(i => i.key));
+        for (const [key, existing] of Object.entries(existingRecordMap)) {
+          if (!selectedKeys.has(key)) {
+            await paymentApi.remove(existing.id);
+            onDelete?.(existing.id);
+            deletedCount++;
+          }
+        }
+
+        for (const item of lineItems) {
+          const existing = existingRecordMap[item.key];
+          if (existing) {
+            const result = await paymentApi.update(existing.id, item.payload);
+            onSuccess(result);
+            updatedCount++;
+          } else {
+            const result = await paymentApi.create({
+              ...item.payload,
+              transactionId: initialData?.transactionId,
+            });
+            onSuccess(result);
+            createdCount++;
+          }
+        }
+      } else {
+        const toCreate: CreatePaymentPayload[] = [];
+        for (const item of lineItems) {
           const paidMonth = item.payload.paidDate?.slice(0, 7);
-          const isDuplicate = !isEdit && item.payload.moduleId && existingPayments.some(
+          const isDuplicate = item.payload.moduleId && existingPayments.some(
             p => (p.moduleId === item.payload.moduleId || p.moduleName === item.payload.moduleName) &&
                  p.status === 'paid' &&
                  p.paidDate?.slice(0, 7) === paidMonth,
@@ -511,15 +573,20 @@ function PaymentModal({
             skippedCount++;
             continue;
           }
-          const result = await paymentApi.create(item.payload);
-          onSuccess(result);
-          createdCount++;
+          toCreate.push(item.payload);
+        }
+
+        if (toCreate.length > 0) {
+          const created = await paymentApi.createBulk(toCreate);
+          created.forEach(onSuccess);
+          createdCount = created.length;
         }
       }
 
       const parts: string[] = [];
       if (updatedCount) parts.push(`${updatedCount} updated`);
       if (createdCount) parts.push(`${createdCount} added`);
+      if (deletedCount) parts.push(`${deletedCount} removed`);
       if (skippedCount) parts.push(`${skippedCount} skipped (already paid)`);
 
       if (skippedCount > 0 && createdCount === 0 && updatedCount === 0) {
@@ -562,8 +629,8 @@ function PaymentModal({
             <X className="w-5 h-5" />
           </button>
         </div>
-        <div className="px-6 py-5 grid grid-cols-2 gap-4">
-          <div className="col-span-2 flex flex-col gap-1">
+        <div className="px-4 sm:px-6 py-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="sm:col-span-2 flex flex-col gap-1">
             <Label text="Student" required />
             <CompactSelect
               value={form.studentId}
@@ -588,7 +655,7 @@ function PaymentModal({
           </div>
 
           <>
-              <div className="col-span-2 flex flex-col gap-1">
+              <div className="sm:col-span-2 flex flex-col gap-1">
                 <div className="flex items-center justify-between">
                   <Label text="Subjects / Modules" required />
                   {fetchingMods && (
@@ -647,6 +714,7 @@ function PaymentModal({
                                 <input
                                   type="number"
                                   min={0}
+                                  placeholder="0"
                                   value={subjectFees[id] ?? ''}
                                   onChange={e => setSubjectFees(f => ({ ...f, [id]: e.target.value }))}
                                   className="w-20 px-2 py-1 border border-gray-200 rounded-lg text-xs text-right focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -677,7 +745,7 @@ function PaymentModal({
                 )}
               </div>
 
-              <div className="col-span-2 flex flex-col gap-1">
+              <div className="sm:col-span-2 flex flex-col gap-1">
                 <Label text="Additional Fees" />
                 <div className="border border-gray-200 rounded-xl divide-y divide-gray-100">
                   {ADDITIONAL_FEES.map(fee => {
@@ -705,6 +773,7 @@ function PaymentModal({
                               <input
                                 type="number"
                                 min={0}
+                                placeholder="0"
                                 value={feeAmounts[fee.id] ?? ''}
                                 onChange={e => setFeeAmounts(f => ({ ...f, [fee.id]: e.target.value }))}
                                 className="w-20 px-2 py-1 border border-gray-200 rounded-lg text-xs text-right focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -718,7 +787,7 @@ function PaymentModal({
                 </div>
               </div>
 
-              <div className="col-span-2 flex items-center justify-between px-4 py-3 rounded-xl bg-indigo-50 border border-indigo-100">
+              <div className="sm:col-span-2 flex items-center justify-between px-4 py-3 rounded-xl bg-indigo-50 border border-indigo-100">
                 <span className="text-sm font-medium text-indigo-600">Total Amount</span>
                 <span className="text-lg font-bold text-indigo-700">LKR {totalAmount.toLocaleString()}</span>
               </div>
@@ -788,7 +857,7 @@ function PaymentModal({
             </select>
           </div>
 
-          <div className="col-span-2 flex flex-col gap-1">
+          <div className="sm:col-span-2 flex flex-col gap-1">
             <Label text="Notes" />
             <textarea value={form.notes}
               onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
@@ -890,6 +959,13 @@ function StudentTableRow({
   const pendingSet = useMemo(() => new Set(tracking?.pendingMonths ?? []), [tracking]);
 
   const firstPayment = payments[0];
+  const totalAmount = useMemo(
+    () =>
+      payments
+        .filter(p => p.paidDate === firstPayment?.paidDate)
+        .reduce((sum, p) => sum + (p.amount ?? 0), 0),
+    [payments, firstPayment?.paidDate]
+  );
 
   return (
     <>
@@ -923,7 +999,7 @@ function StudentTableRow({
           {firstPayment?.batch ?? '—'}
         </td>
         <td className="px-4 py-3 text-sm font-semibold text-gray-800">
-          LKR {(firstPayment?.amount ?? 0).toLocaleString()}
+          LKR {totalAmount.toLocaleString()}
         </td>
         <td className="px-4 py-3 text-xs text-gray-500 capitalize">
           {firstPayment?.method ?? '—'}
@@ -1019,7 +1095,7 @@ function StudentTableRow({
                 )}
               </div>
               {payments.length > 0 ? (
-                <div className="rounded-xl overflow-hidden border border-indigo-100">
+                <div className="rounded-xl overflow-x-auto border border-indigo-100">
                   <table className="w-full text-sm bg-white">
                     <thead>
                       <tr className="bg-indigo-50 border-b border-indigo-100">
@@ -1150,6 +1226,13 @@ function PaymentMobileCard({
   const paidSet = useMemo(() => new Set(tracking?.paidMonths ?? []), [tracking]);
   const pendingSet = useMemo(() => new Set(tracking?.pendingMonths ?? []), [tracking]);
   const firstPayment = payments[0];
+  const totalAmount = useMemo(
+    () =>
+      payments
+        .filter(p => p.paidDate === firstPayment?.paidDate)
+        .reduce((sum, p) => sum + (p.amount ?? 0), 0),
+    [payments, firstPayment?.paidDate]
+  );
 
   if (!firstPayment) return null;
 
@@ -1179,7 +1262,7 @@ function PaymentMobileCard({
           <div>
             <p className="text-[10px] font-medium text-gray-400">Amount</p>
             <p className="text-base font-bold text-gray-900">
-              LKR {firstPayment.amount.toLocaleString()}
+              LKR {totalAmount.toLocaleString()}
             </p>
           </div>
           <div className="text-right">
@@ -1356,6 +1439,7 @@ export default function PaymentsPage() {
     const map = new Map<
       string,
       {
+        groupKey: string;
         studentId: string;
         studentCode: string;
         studentName: string;
@@ -1377,10 +1461,13 @@ export default function PaymentsPage() {
         studentByIdentifier.get(paymentStudentId) ??
         (paymentStudentCode ? studentByIdentifier.get(paymentStudentCode) : undefined);
       const studentCode = student?.studentId || p.studentCode || p.studentId;
-      const groupKey = studentCode.trim().toLowerCase();
+      const groupKey = p.transactionId
+        ? p.transactionId.trim().toLowerCase()
+        : `${studentCode.trim().toLowerCase()}|${p.paidDate}`;
 
       if (!map.has(groupKey)) {
         map.set(groupKey, {
+          groupKey,
           studentId: student?.id || p.studentId,
           studentCode,
           studentName: student?.name || p.studentName,
@@ -1476,12 +1563,12 @@ export default function PaymentsPage() {
         pdf.setFont('helvetica', 'normal');
         pdf.setFontSize(8.5);
         pdf.setTextColor(30, 30, 30);
-        pdf.text(value, x + 52, y + 2);
+        pdf.text(fitPdfText(pdf, value, colWidth - 54), x + 52, y + 2);
         return y + 10;
       };
 
       yL = sectionTitle('STUDENT INFORMATION', colL, yL);
-      yL = dataRow('Student Name', payment.studentName,    colL, yL, true);
+      yL = dataRow('Student Name', formatStudentNameWithInitials(payment.studentName), colL, yL, true);
       yL = dataRow('Student ID',   payment.studentCode || payment.studentId, colL, yL, false);
       yL = dataRow('Batch',        payment.batch || 'N/A', colL, yL, true);
       yL = dataRow('Receipt No',   payment.receiptNo,      colL, yL, false);
@@ -1613,7 +1700,7 @@ export default function PaymentsPage() {
       pdf.setFont('helvetica', 'bold');
       pdf.setFontSize(9);
       pdf.setTextColor(50, 50, 50);
-      pdf.text(`Student: ${studentName}`, margin, 66);
+      pdf.text(`Student: ${formatStudentNameWithInitials(studentName)}`, margin, 66);
       pdf.setFont('helvetica', 'normal');
       pdf.setTextColor(120, 120, 120);
       pdf.text(`Generated: ${dateStr}  |  Total Records: ${studentPayments.length}`, W - margin, 66, { align: 'right' });
@@ -1630,12 +1717,6 @@ export default function PaymentsPage() {
         { header: 'Date',         w: 30 },
         { header: 'Status',       w: 26 },
       ];
-
-      const fitText = (text: string, maxMm: number): string => {
-        if (!text) return '';
-        const maxChars = Math.floor(maxMm / 1.45);
-        return text.length <= maxChars ? text : text.slice(0, maxChars - 1) + '…';
-      };
 
       const drawTableHeader = (startY: number) => {
         pdf.setFillColor(0, 174, 219);
@@ -1686,7 +1767,7 @@ export default function PaymentsPage() {
           } else {
             pdf.setTextColor(50, 50, 50);
           }
-          pdf.text(fitText(cell, colW), cx + 2, y + 5.5);
+          pdf.text(fitPdfText(pdf, cell, colW - 4), cx + 2, y + 5.5);
           cx += colW;
         });
 
@@ -1833,12 +1914,6 @@ export default function PaymentsPage() {
         { header: 'Status',     w: 18 },
       ];
 
-      const fitText = (text: string, maxMm: number): string => {
-        if (!text) return '';
-        const maxChars = Math.floor(maxMm / 1.45);
-        return text.length <= maxChars ? text : text.slice(0, maxChars - 1) + '…';
-      };
-
       const drawTableHeader = (startY: number) => {
         pdf.setFillColor(0, 174, 219);
         pdf.rect(margin, startY, usableW, headerH, 'F');
@@ -1853,7 +1928,7 @@ export default function PaymentsPage() {
 
       const rows = filtered.map(p => [
         p.receiptNo   ?? '',
-        p.studentName ?? '',
+        formatStudentNameWithInitials(p.studentName ?? ''),
         p.moduleName  ?? '',
         p.batch       ?? '',
         `LKR ${p.amount.toLocaleString()}`,
@@ -1895,7 +1970,7 @@ export default function PaymentsPage() {
           } else {
             pdf.setTextColor(50, 50, 50);
           }
-          pdf.text(fitText(cell, colW), cx + 2, y + 5.5);
+          pdf.text(fitPdfText(pdf, cell, colW - 4), cx + 2, y + 5.5);
           cx += colW;
         });
 
@@ -1948,6 +2023,10 @@ export default function PaymentsPage() {
       return [updated, ...prev];
     });
   };
+
+  const handlePaymentDelete = (id: string) => {
+    setPayments(prev => prev.filter(p => p.id !== id));
+  };
   const currentYear = new Date().getFullYear();
 
 const yearOptions = Array.from({ length: 5 }, (_, i) => currentYear - 2 + i);
@@ -1955,19 +2034,19 @@ const yearOptions = Array.from({ length: 5 }, (_, i) => currentYear - 2 + i);
   return (
     <div className="p-3 pb-20 sm:p-6 sm:pb-6">
 
-      <div className="mb-4 flex flex-row items-start justify-between gap-3 sm:mb-6 sm:items-center">
+      <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:mb-6">
         <div>
           <h1 className="text-lg font-bold text-gray-800 sm:text-2xl">Payments</h1>
           <p className="text-xs text-gray-500 sm:text-sm">{payments.length} total records</p>
         </div>
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           {loading && (
             <div className="hidden items-center gap-2 text-sm text-indigo-500 sm:flex">
               <Loader2 className="w-4 h-4 animate-spin" /> Loading…
             </div>
           )}
           <button onClick={fetchPayments} disabled={loading}
-            className="hidden items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-50 sm:flex sm:px-4">
+            className="flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs sm:text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-50 sm:px-4">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
           </button>
           <button onClick={() => setShowAddModal(true)}
@@ -1975,7 +2054,7 @@ const yearOptions = Array.from({ length: 5 }, (_, i) => currentYear - 2 + i);
             <Plus className="w-4 h-4" /> Add Payment
           </button>
           <button onClick={generateAllPDF}
-            className="hidden items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-800 transition-colors hover:bg-gray-50 sm:flex">
+            className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium text-gray-800 transition-colors hover:bg-gray-50">
             <Download className="w-4 h-4" /> Export PDF
           </button>
         </div>
@@ -2136,7 +2215,7 @@ const yearOptions = Array.from({ length: 5 }, (_, i) => currentYear - 2 + i);
       <div className="space-y-3 min-[1300px]:hidden">
         {studentGroups.map(s => (
           <PaymentMobileCard
-            key={s.studentId}
+            key={s.groupKey}
             studentId={s.studentId}
             studentName={s.studentName}
             payments={s.payments}
@@ -2179,7 +2258,7 @@ const yearOptions = Array.from({ length: 5 }, (_, i) => currentYear - 2 + i);
             <tbody>
               {studentGroups.map(s => (
                 <StudentTableRow
-  key={s.studentId}
+  key={s.groupKey}
   studentId={s.studentId}
   studentName={s.studentName}
   studentIdCode={s.studentCode}
@@ -2229,6 +2308,7 @@ const yearOptions = Array.from({ length: 5 }, (_, i) => currentYear - 2 + i);
           initialData={editPayment}
           onClose={() => setEditPayment(null)}
           onSuccess={handlePaymentSuccess}
+          onDelete={handlePaymentDelete}
         />
       )}
     </div>

@@ -435,7 +435,7 @@ export default function TeachersPage() {
         <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4 md:grid-cols-2">
 
           {/* 1 ── Profile Picture ── */}
-          <div className="md:col-span-2 flex items-start gap-6 pb-5 border-b border-gray-100">
+          <div className="md:col-span-2 flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-6 pb-5 border-b border-gray-100">
             <label htmlFor="teacher-photo-upload" className="cursor-pointer shrink-0">
               {photoPreview && !previewBroken ? (
                 <img

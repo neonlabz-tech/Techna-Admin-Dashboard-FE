@@ -3,6 +3,9 @@ import { apiClient } from './axiosClient';
 export interface LoginResponse {
   access_token: string;
   role: string;
+  isSuperAdmin?: boolean;
+  allowedPages?: string[];
+  name?: string;
 }
 
 export interface SessionResponse {
@@ -11,6 +14,8 @@ export interface SessionResponse {
   name?: string;
   email?: string;
   role?: string;
+  isSuperAdmin?: boolean;
+  allowedPages?: string[];
   phone?: string;
   createdAt?: string;
 }

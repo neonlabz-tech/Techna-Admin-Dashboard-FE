@@ -965,12 +965,12 @@ export default function StudentProfile({
                 </div>
 
                 <div className="grid grid-cols-[minmax(0,1fr)_112px] gap-3 p-3 sm:grid-cols-[minmax(0,1fr)_125px]">
-                  <div className="space-y-1.5 border-r border-dashed border-slate-200 pr-3">
+                  <div className="space-y-1.5 border-r border-dashed border-slate-200 pr-3 min-w-0">
                     <div>
                       <span className="text-[11px] font-bold uppercase text-slate-400">
                         Phone
                       </span>
-                      <p className="text-[12px] font-bold leading-tight text-slate-800">
+                      <p className="text-[12px] font-bold leading-tight text-slate-800 break-words">
                         {getValue(s.phone || s.whatsappNo)}
                       </p>
                     </div>
@@ -1067,7 +1067,7 @@ export default function StudentProfile({
                           {m.name}
                         </span>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           {markedTime ? (
                             <span className="text-xs text-slate-400">
                               Marked at: {markedTime}
@@ -1374,7 +1374,7 @@ export default function StudentProfile({
               onClick={() => setShowPayModal(false)}
             />
 
-            <div className="relative bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl">
+            <div className="relative bg-white rounded-2xl p-6 w-full max-w-sm max-h-[90vh] overflow-y-auto shadow-2xl">
               <h3 className="font-bold text-gray-800 mb-4">Add Payment</h3>
 
               <form onSubmit={handlePaySubmit} className="space-y-3">

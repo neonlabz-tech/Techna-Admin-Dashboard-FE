@@ -23,6 +23,7 @@ const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
         .delete-modal-overlay {
           position: fixed;
           inset: 0;
+          padding: 16px;
           background-color: rgba(0, 0, 0, 0.45);
           display: flex;
           align-items: center;
@@ -36,6 +37,8 @@ const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
           padding: 40px 36px 32px;
           width: 100%;
           max-width: 420px;
+          max-height: 90vh;
+          overflow-y: auto;
           display: flex;
           flex-direction: column;
           align-items: center;
