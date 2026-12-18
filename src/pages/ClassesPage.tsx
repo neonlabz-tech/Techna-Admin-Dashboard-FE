@@ -621,7 +621,8 @@ export default function ClassesPage() {
               </div>
             )
           ) : view === 'month' ? (
-            <div className="overflow-hidden rounded-lg border border-slate-300">
+            <div className="overflow-x-auto rounded-lg border border-slate-300">
+              <div className="min-w-[640px]">
               <div className="grid grid-cols-7 border-b-2 border-slate-300 bg-slate-100/80 divide-x divide-slate-300 text-center text-xs font-semibold text-slate-700">
                 {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
                   <div key={d} className="py-2">
@@ -681,6 +682,7 @@ export default function ClassesPage() {
                     </div>
                   );
                 })}
+              </div>
               </div>
             </div>
           ) : (
