@@ -23,6 +23,7 @@ import {
 import toast from 'react-hot-toast';
 import { examApi } from '@/api/exam.api';
 import api from '@/lib/axios';
+import { computeDayOverlapLayout } from '@/utils/calendarLayout';
 import CompactSelect from '@/components/ui/CompactSelect';
 import CompactDatePicker from '@/components/ui/CompactDatePicker';
 import { useDataStore } from '@/store/dataStore';
@@ -809,6 +810,18 @@ pdf.text(
             <div className="overflow-x-auto">
               {(() => {
                 const displayDays = view === 'day' ? [cursorDate] : weekDays;
+                const dayLayouts = new Map(
+                  displayDays.map((d) => {
+                    const dStr = toDateStr(d);
+                    return [
+                      dStr,
+                      computeDayOverlapLayout(
+                        filtered.filter((ex) => ex.date === dStr),
+                        (ex) => ex.id,
+                      ),
+                    ];
+                  }),
+                );
                 return (
                   <div className="min-w-[680px] border border-slate-300 rounded-lg overflow-hidden">
                     <div
@@ -902,11 +915,19 @@ pdf.text(
 
                                 {slotExams.map((ex) => {
                                   const ended = isExamEnded(ex);
+                                  const startMins = timeToMinutes(ex.startTime);
                                   const durMins = Math.max(
                                     30,
-                                    timeToMinutes(ex.endTime) - timeToMinutes(ex.startTime),
+                                    timeToMinutes(ex.endTime) - startMins,
                                   );
                                   const heightPx = Math.max(36, (durMins / 60) * 48 - 4);
+                                  const topPx = Math.max(
+                                    2,
+                                    ((startMins - hour * 60) / 60) * 48 + 2,
+                                  );
+                                  const placement = dayLayouts
+                                    .get(dStr)
+                                    ?.get(ex.id) ?? { col: 0, totalCols: 1 };
                                   return (
                                     <div
                                       key={ex.id}
@@ -914,8 +935,13 @@ pdf.text(
                                         evt.stopPropagation();
                                         handleExamClick(ex);
                                       }}
-                                      style={{ height: `${heightPx}px` }}
-                                      className={`absolute left-1 right-1 top-0.5 z-20 overflow-hidden rounded-md border px-2 py-1 text-[11px] shadow-xs transition ${
+                                      style={{
+                                        top: `${topPx}px`,
+                                        height: `${heightPx}px`,
+                                        left: `calc(${(placement.col / placement.totalCols) * 100}% + 2px)`,
+                                        width: `calc(${100 / placement.totalCols}% - 4px)`,
+                                      }}
+                                      className={`absolute z-20 overflow-hidden rounded-md border px-1.5 py-1 text-[11px] shadow-xs transition ${
                                         ended
                                           ? 'border-gray-200 bg-gray-100 text-gray-400 opacity-75'
                                           : 'border-indigo-300 bg-indigo-100/95 text-indigo-900 hover:bg-indigo-200'
