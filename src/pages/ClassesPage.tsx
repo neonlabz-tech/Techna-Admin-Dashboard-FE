@@ -20,6 +20,7 @@ import { useDataStore } from '@/store/dataStore';
 import Modal from '@/components/ui/Modal';
 import DeleteModal from '@/components/common/DeleteModal';
 import CompactSelect from '@/components/ui/CompactSelect';
+import { computeDayOverlapLayout } from '@/utils/calendarLayout';
 
 type CalendarView = 'month' | 'week' | 'day' | 'list';
 
@@ -621,7 +622,8 @@ export default function ClassesPage() {
               </div>
             )
           ) : view === 'month' ? (
-            <div className="overflow-hidden rounded-lg border border-slate-300">
+            <div className="overflow-x-auto rounded-lg border border-slate-300">
+              <div className="min-w-[640px]">
               <div className="grid grid-cols-7 border-b-2 border-slate-300 bg-slate-100/80 divide-x divide-slate-300 text-center text-xs font-semibold text-slate-700">
                 {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
                   <div key={d} className="py-2">
@@ -682,12 +684,25 @@ export default function ClassesPage() {
                   );
                 })}
               </div>
+              </div>
             </div>
           ) : (
             /* Week & Day Time Grid */
             <div className="overflow-x-auto">
               {(() => {
                 const displayDays = view === 'day' ? [cursorDate] : weekDays;
+                const dayLayouts = new Map(
+                  displayDays.map((d) => {
+                    const dStr = toDateStr(d);
+                    return [
+                      dStr,
+                      computeDayOverlapLayout(
+                        filtered.filter((c) => c.date === dStr),
+                        (c) => c._id,
+                      ),
+                    ];
+                  }),
+                );
                 return (
                   <div className="min-w-[680px] border border-slate-300 rounded-lg overflow-hidden">
                     {/* Day Headers */}
@@ -784,11 +799,19 @@ export default function ClassesPage() {
 
                                 {slotClasses.map((cls) => {
                                   const ended = isClassEnded(cls);
+                                  const startMins = timeToMinutes(cls.startTime);
                                   const durMins = Math.max(
                                     30,
-                                    timeToMinutes(cls.endTime) - timeToMinutes(cls.startTime),
+                                    timeToMinutes(cls.endTime) - startMins,
                                   );
                                   const heightPx = Math.max(36, (durMins / 60) * 48 - 4);
+                                  const topPx = Math.max(
+                                    2,
+                                    ((startMins - hour * 60) / 60) * 48 + 2,
+                                  );
+                                  const placement = dayLayouts
+                                    .get(dStr)
+                                    ?.get(cls._id) ?? { col: 0, totalCols: 1 };
                                   return (
                                     <div
                                       key={cls._id}
@@ -796,8 +819,13 @@ export default function ClassesPage() {
                                         e.stopPropagation();
                                         handleClassClick(cls);
                                       }}
-                                      style={{ height: `${heightPx}px` }}
-                                      className={`absolute left-1 right-1 top-0.5 z-20 overflow-hidden rounded-md border px-2 py-1 text-[11px] shadow-xs transition ${
+                                      style={{
+                                        top: `${topPx}px`,
+                                        height: `${heightPx}px`,
+                                        left: `calc(${(placement.col / placement.totalCols) * 100}% + 2px)`,
+                                        width: `calc(${100 / placement.totalCols}% - 4px)`,
+                                      }}
+                                      className={`absolute z-20 overflow-hidden rounded-md border px-1.5 py-1 text-[11px] shadow-xs transition ${
                                         ended
                                           ? 'border-gray-200 bg-gray-100 text-gray-400 opacity-75'
                                           : 'border-indigo-300 bg-indigo-100/95 text-indigo-900 hover:bg-indigo-200'
