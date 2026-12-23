@@ -266,7 +266,7 @@ const handlePaySubmit = async (e: React.FormEvent) => {
       const receiptNo = `REC-${Date.now()}`;
 
       const saved = await paymentApi.create({
-        studentId: student.studentId || student.id,
+        studentId: student.id || student.studentId,
         studentName: student.name,
         moduleId: payForm.moduleId,
         moduleName: mod.name,

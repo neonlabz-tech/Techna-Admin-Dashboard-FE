@@ -22,6 +22,7 @@ import Modal from '@/components/ui/Modal';
 const emptyForm: Announcement = {
   title: '',
   date: '',
+  expiryDate: '',
   audience: 'All Students',
   batch: 'None',
   content: '',
@@ -326,13 +327,24 @@ export default function AnnouncementsPage() {
     );
   }, [announcements, filterBatch]);
 
+  const todayStr = useMemo(() => formatDateValue(new Date()), []);
+
   const handleSubmit = async () => {
     if (!form.title.trim()) return toast.error('Title required');
     if (!form.date) return toast.error('Date required');
+    if (form.expiryDate) {
+      if (form.expiryDate < form.date) {
+        return toast.error('Expiry date cannot be before announcement date');
+      }
+      if (form.expiryDate < todayStr) {
+        return toast.error('Expiry date cannot be in the past');
+      }
+    }
     if (!form.content.trim()) return toast.error('Content required');
 
     const payload: Announcement = {
       ...form,
+      expiryDate: form.expiryDate?.trim() || '',
       audience: 'All Students',
       batch: form.batch || 'None',
       author: form.author || 'Super Admin',
@@ -365,6 +377,7 @@ export default function AnnouncementsPage() {
     setForm({
       title: item.title || '',
       date: item.date || '',
+      expiryDate: item.expiryDate || '',
       audience: 'All Students',
       batch: item.batch || 'None',
       content: item.content || '',
@@ -426,7 +439,7 @@ export default function AnnouncementsPage() {
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
               <label className="mb-1.5 block text-xs font-bold text-slate-800">
                 Date
@@ -434,6 +447,27 @@ export default function AnnouncementsPage() {
               <CompactDatePicker
                 value={form.date}
                 onChange={(date) => setForm({ ...form, date })}
+              />
+            </div>
+
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
+                <label className="block text-xs font-bold text-slate-800">
+                  Expiry Date (Optional)
+                </label>
+                {form.expiryDate && (
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, expiryDate: '' })}
+                    className="text-[11px] font-medium text-slate-500 hover:text-slate-700"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <CompactDatePicker
+                value={form.expiryDate || ''}
+                onChange={(expiryDate) => setForm({ ...form, expiryDate })}
               />
             </div>
 
@@ -550,6 +584,21 @@ onClick={() => setDeleteItem(item)}
 
               <div className="grid grid-cols-1 gap-2 text-xs text-slate-600">
                 <p>
+                  <span className="font-bold text-slate-800">Expiry Date:</span>{' '}
+                  {item.expiryDate ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span>{item.expiryDate}</span>
+                      {item.expiryDate < todayStr && (
+                        <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                          EXPIRED
+                        </span>
+                      )}
+                    </span>
+                  ) : (
+                    'No expiry'
+                  )}
+                </p>
+                <p>
                   <span className="font-bold text-slate-800">Audience:</span>{' '}
                   {item.batch && item.batch !== 'None'
                     ? item.batch
@@ -580,6 +629,7 @@ onClick={() => setDeleteItem(item)}
             <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-6 py-4">Date Posted</th>
+                <th className="px-6 py-4">Expiry Date</th>
                 <th className="px-6 py-4">Announcement Title</th>
                 <th className="px-6 py-4">Audience</th>
                 <th className="px-6 py-4">Author</th>
@@ -588,12 +638,28 @@ onClick={() => setDeleteItem(item)}
             </thead>
 
             <tbody>
-              {filteredAnnouncements.map((item) => (
+              {filteredAnnouncements.map((item) => {
+                const isExpired = Boolean(item.expiryDate && item.expiryDate < todayStr);
+                return (
                 <tr
                   key={item._id || item.id}
-                  className="border-t border-slate-100 text-xs"
+                  className={`border-t border-slate-100 text-xs ${isExpired ? 'bg-slate-50/70 text-slate-400' : ''}`}
                 >
                   <td className="px-6 py-5 text-slate-600">{item.date}</td>
+                  <td className="px-6 py-5 text-slate-600">
+                    {item.expiryDate ? (
+                      <div className="flex items-center gap-1.5">
+                        <span>{item.expiryDate}</span>
+                        {isExpired && (
+                          <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                            EXPIRED
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-slate-400">No expiry</span>
+                    )}
+                  </td>
                   <td className="px-6 py-5 font-semibold text-slate-900">
                     {item.title}
                   </td>
@@ -625,12 +691,13 @@ onClick={() => setDeleteItem(item)}
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
 
               {filteredAnnouncements.length === 0 && (
                 <tr>
                   <td
-                    colSpan={5}
+                    colSpan={6}
                     className="px-6 py-12 text-center text-sm text-slate-500"
                   >
                     No announcements found

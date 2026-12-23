@@ -27,6 +27,7 @@ export type Announcement = {
   id?: string;
   title: string;
   date: string;
+  expiryDate?: string;
   audience: 'All Students';
   batch?: string;
   content: string;
@@ -77,7 +78,9 @@ const uniqueBatchesFromStudents = (students: StudentBatchSource[]): string[] =>
 
 export const announcementApi = {
   getAll: async (): Promise<Announcement[]> => {
-    const res = await api.get<ApiResponse<Announcement[]>>('/announcements');
+    const res = await api.get<ApiResponse<Announcement[]>>('/announcements', {
+      params: { includeExpired: 'true' },
+    });
     return unwrapData<Announcement[]>(res.data);
   },
 
