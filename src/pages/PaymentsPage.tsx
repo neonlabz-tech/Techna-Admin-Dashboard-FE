@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Search, Download, Filter, CreditCard,
   CheckCircle, Clock, AlertCircle, Loader2, RefreshCw, Plus, X,
-  ChevronDown, ChevronUp, Users, Edit2,
+  ChevronDown, ChevronUp, Users, Edit2, Trash2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { paymentApi, PaymentRecord, CreatePaymentPayload } from '@/api/payment.api';
@@ -896,6 +896,7 @@ function StudentTableRow({
   onDownloadSlip,
   onDownloadAllSlips,
   onEditPayment,
+  onDeletePayments,
 }: {
   studentId: string;
   studentName: string;
@@ -906,6 +907,7 @@ function StudentTableRow({
   onDownloadSlip: (p: PaymentRecord) => void;
   onDownloadAllSlips: (payments: PaymentRecord[], studentName: string, studentCode: string) => void;
   onEditPayment:  (p: PaymentRecord) => void;
+  onDeletePayments: (paymentsToDelete: PaymentRecord[]) => void;
 }) {
   const [expanded,     setExpanded]     = useState(false);
   const [tracking,     setTracking]     = useState<StudentTracking | null>(null);
@@ -1019,15 +1021,27 @@ function StudentTableRow({
             <div className="flex items-center gap-2">
               <button
                 onClick={e => { e.stopPropagation(); onDownloadSlip(firstPayment); }}
-                className="flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-700 font-medium"
+                title="Download Slip"
+                aria-label="Download Slip"
+                className="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 hover:text-indigo-700 transition-colors"
               >
-                <Download className="w-3 h-3" /> Slip
+                <Download className="w-4 h-4" />
               </button>
               <button
                 onClick={e => { e.stopPropagation(); onEditPayment(firstPayment); }}
-                className="flex items-center gap-1 text-xs text-indigo-500 hover:text-indigo-700 font-medium"
+                title="Edit Payment"
+                aria-label="Edit Payment"
+                className="p-1.5 rounded-lg text-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 transition-colors"
               >
-                <Edit2 className="w-3 h-3" /> Edit
+                <Edit2 className="w-4 h-4" />
+              </button>
+              <button
+                onClick={e => { e.stopPropagation(); onDeletePayments(payments); }}
+                title="Delete Payment"
+                aria-label="Delete Payment"
+                className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 hover:text-red-700 transition-colors"
+              >
+                <Trash2 className="w-4 h-4" />
               </button>
             </div>
           )}
@@ -1125,15 +1139,27 @@ function StudentTableRow({
                             <div className="flex items-center gap-2">
                               <button
                                 onClick={e => { e.stopPropagation(); onDownloadSlip(p); }}
-                                className="flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-700 font-medium"
+                                title="Download Slip"
+                                aria-label="Download Slip"
+                                className="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 hover:text-indigo-700 transition-colors"
                               >
-                                <Download className="w-3 h-3" /> Slip
+                                <Download className="w-4 h-4" />
                               </button>
                               <button
                                 onClick={e => { e.stopPropagation(); onEditPayment(p); }}
-                                className="flex items-center gap-1 text-xs text-indigo-500 hover:text-indigo-700 font-medium"
+                                title="Edit Payment"
+                                aria-label="Edit Payment"
+                                className="p-1.5 rounded-lg text-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 transition-colors"
                               >
-                                <Edit2 className="w-3 h-3" /> Edit
+                                <Edit2 className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={e => { e.stopPropagation(); onDeletePayments([p]); }}
+                                title="Delete Payment"
+                                aria-label="Delete Payment"
+                                className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 hover:text-red-700 transition-colors"
+                              >
+                                <Trash2 className="w-4 h-4" />
                               </button>
                             </div>
                           </td>
@@ -1162,6 +1188,7 @@ function PaymentMobileCard({
   onDownloadSlip,
   onDownloadAllSlips,
   onEditPayment,
+  onDeletePayments,
 }: {
   studentId: string;
   studentName: string;
@@ -1171,6 +1198,7 @@ function PaymentMobileCard({
   onDownloadSlip: (p: PaymentRecord) => void;
   onDownloadAllSlips: (payments: PaymentRecord[], studentName: string, studentCode: string) => void;
   onEditPayment: (p: PaymentRecord) => void;
+  onDeletePayments: (paymentsToDelete: PaymentRecord[]) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [tracking, setTracking] = useState<StudentTracking | null>(null);
@@ -1272,20 +1300,33 @@ function PaymentMobileCard({
         </div>
 
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => onDownloadSlip(firstPayment)}
-              className="flex items-center gap-1 text-[11px] font-semibold text-indigo-600"
+              title="Download Slip"
+              aria-label="Download Slip"
+              className="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50"
             >
-              <Download className="h-3 w-3" /> Slip
+              <Download className="h-4 w-4" />
             </button>
             <button
               type="button"
               onClick={() => onEditPayment(firstPayment)}
-              className="flex items-center gap-1 text-[11px] font-semibold text-gray-500"
+              title="Edit Payment"
+              aria-label="Edit Payment"
+              className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100"
             >
-              <Edit2 className="h-3 w-3" /> Edit
+              <Edit2 className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onDeletePayments(payments)}
+              title="Delete Payment"
+              aria-label="Delete Payment"
+              className="p-1.5 rounded-lg text-red-500 hover:bg-red-50"
+            >
+              <Trash2 className="h-4 w-4" />
             </button>
           </div>
           <button
@@ -2024,8 +2065,31 @@ export default function PaymentsPage() {
     });
   };
 
+  const [deleteTarget, setDeleteTarget] = useState<PaymentRecord[] | null>(null);
+  const [deletingPayment, setDeletingPayment] = useState(false);
+
   const handlePaymentDelete = (id: string) => {
     setPayments(prev => prev.filter(p => p.id !== id));
+  };
+
+  const confirmDeletePayments = async () => {
+    if (!deleteTarget || deleteTarget.length === 0) return;
+    setDeletingPayment(true);
+    try {
+      await Promise.all(deleteTarget.map(p => paymentApi.remove(p.id)));
+      const deletedIds = new Set(deleteTarget.map(p => p.id));
+      setPayments(prev => prev.filter(p => !deletedIds.has(p.id)));
+      toast.success(
+        deleteTarget.length > 1
+          ? `Deleted ${deleteTarget.length} payment records`
+          : 'Payment deleted',
+      );
+      setDeleteTarget(null);
+    } catch {
+      toast.error('Failed to delete payment');
+    } finally {
+      setDeletingPayment(false);
+    }
   };
   const currentYear = new Date().getFullYear();
 
@@ -2224,6 +2288,7 @@ const yearOptions = Array.from({ length: 5 }, (_, i) => currentYear - 2 + i);
             onDownloadSlip={generatePaymentSlip}
             onDownloadAllSlips={generateStudentAllSlip}
             onEditPayment={setEditPayment}
+            onDeletePayments={setDeleteTarget}
           />
         ))}
 
@@ -2268,6 +2333,7 @@ const yearOptions = Array.from({ length: 5 }, (_, i) => currentYear - 2 + i);
   onDownloadSlip={generatePaymentSlip}
   onDownloadAllSlips={generateStudentAllSlip}
   onEditPayment={setEditPayment}
+  onDeletePayments={setDeleteTarget}
 />
               ))}
             </tbody>
@@ -2310,6 +2376,50 @@ const yearOptions = Array.from({ length: 5 }, (_, i) => currentYear - 2 + i);
           onSuccess={handlePaymentSuccess}
           onDelete={handlePaymentDelete}
         />
+      )}
+
+      {deleteTarget && deleteTarget.length > 0 && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+            <h3 className="text-lg font-bold text-gray-800">Delete Payment</h3>
+            <p className="mt-2 text-sm text-gray-600">
+              {deleteTarget.length > 1
+                ? `Are you sure you want to delete all ${deleteTarget.length} items in receipt `
+                : 'Are you sure you want to delete payment '}
+              <span className="font-semibold text-gray-800">
+                {deleteTarget[0].receiptNo}
+              </span>
+              {' '}for{' '}
+              <span className="font-semibold text-gray-800">
+                {deleteTarget[0].studentName}
+              </span>
+              {' '}(LKR{' '}
+              {deleteTarget
+                .reduce((sum, p) => sum + (p.amount || 0), 0)
+                .toLocaleString()}
+              )? This will also remove it from the Student Portal.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingPayment}
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-xl border border-gray-200 px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingPayment}
+                onClick={confirmDeletePayments}
+                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+              >
+                {deletingPayment && <Loader2 className="h-4 w-4 animate-spin" />}
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
